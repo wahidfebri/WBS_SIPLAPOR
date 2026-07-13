@@ -1,0 +1,6 @@
+{
+  "name": "Whistleblower System SIP",
+  "description": "Whistleblower System (WBS) PT. Solusi Integrasi Pratama dengan sinkronisasi database SQL.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
