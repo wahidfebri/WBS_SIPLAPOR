@@ -32,6 +32,8 @@ import {
   Download
 } from 'lucide-react';
 import { Report, ActiveTab, ReportComment } from './types';
+import sipLogo from './assets/images/sip_logo_1783949102828.jpg';
+import sitamaWatermark from './assets/images/sitama_watermark_1783949702804.jpg';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('public');
@@ -539,18 +541,32 @@ export default function App() {
   const statSelesai = reports.filter(r => r.status === 'Selesai').length;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-600 flex flex-col antialiased selection:bg-blue-500/20 selection:text-blue-900 pb-24">
+    <div className="min-h-screen bg-slate-50 text-slate-600 flex flex-col antialiased selection:bg-blue-500/20 selection:text-blue-900 pb-24 relative">
+      {/* Watermark Logo Background */}
+      <div className="fixed inset-0 pointer-events-none z-0 flex items-center justify-center overflow-hidden opacity-[0.03] select-none">
+        <img 
+          src={sitamaWatermark} 
+          alt="Watermark SITAMA" 
+          className="w-full max-w-4xl object-contain"
+          referrerPolicy="no-referrer"
+        />
+      </div>
+
       {/* Top Professional Header */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-50 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-20">
             <div className="flex items-center gap-4">
-              <div className="w-10 h-10 bg-blue-50 border border-blue-100 rounded flex items-center justify-center shadow-sm">
-                <ShieldAlert className="h-5 w-5 text-blue-600" />
-              </div>
+              <img 
+                src={sipLogo} 
+                alt="SIP Logo" 
+                className="h-14 w-auto object-contain py-1"
+                referrerPolicy="no-referrer"
+              />
+              <div className="h-10 w-px bg-slate-200 hidden sm:block" />
               <div>
                 <h1 className="text-slate-800 font-bold tracking-tight text-sm uppercase font-display flex items-center gap-2">
-                  WBS PORTAL <span className="text-blue-700 font-sans font-bold text-[10px] bg-blue-50 px-2 py-0.5 rounded border border-blue-100">INTEGRITAS</span>
+                  WBS PORTAL - SIP LAPOR! <span className="text-blue-700 font-sans font-bold text-[10px] bg-blue-50 px-2 py-0.5 rounded border border-blue-100">INTEGRITAS</span>
                 </h1>
                 <p className="text-[10px] font-sans text-blue-600 uppercase tracking-wider font-bold">PT. SOLUSI INTEGRASI PRATAMA</p>
               </div>
@@ -1527,12 +1543,6 @@ export default function App() {
                     )}
                   </button>
                 </form>
-
-                <div className="mt-6 pt-4 border-t border-slate-100 text-center">
-                  <span className="text-[10px] font-sans text-slate-400 uppercase font-semibold">
-                    Kredensial Demo: <span className="text-blue-600 font-bold font-sans">admin</span> / <span className="text-blue-600 font-bold font-sans">admin123</span>
-                  </span>
-                </div>
               </div>
             </motion.div>
           ) : (
@@ -1759,259 +1769,268 @@ export default function App() {
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'tween', duration: 0.3 }}
-              className="fixed inset-y-0 right-0 max-w-xl w-full bg-white border-l border-slate-200 shadow-2xl z-50 flex flex-col relative"
+              className="fixed inset-y-0 right-0 max-w-xl md:max-w-4xl lg:max-w-5xl w-full bg-white border-l border-slate-200 shadow-2xl z-50 flex flex-col relative"
             >
               <div className="absolute inset-0 bg-grid-dots opacity-10 pointer-events-none" />
               <div className="bg-slate-50 text-slate-800 px-6 py-5 flex items-center justify-between border-b border-slate-200 relative z-10">
                 <div>
-                  <h3 className="font-bold font-mono text-xs uppercase tracking-widest">Detail & Kontrol Penanganan Berkas</h3>
-                  <p className="text-[10px] text-blue-600 font-mono mt-0.5 uppercase tracking-wider font-semibold">ID: {selectedReport.id}</p>
+                  <h3 className="font-bold text-sm uppercase tracking-wider">Detail & Kontrol Penanganan Berkas</h3>
+                  <p className="text-xs text-blue-600 font-mono mt-0.5 uppercase tracking-wider font-semibold">ID: {selectedReport.id}</p>
                 </div>
                 <button
                   onClick={() => setSelectedReport(null)}
-                  className="text-slate-400 hover:text-slate-800 text-2xl font-bold cursor-pointer font-mono"
+                  className="text-slate-400 hover:text-slate-800 text-3xl font-bold cursor-pointer font-sans leading-none"
                 >
                   &times;
                 </button>
               </div>
 
-              <div className="flex-grow overflow-y-auto p-6 space-y-6 text-xs relative z-10">
-                {/* Reporter Data */}
-                <div className="bg-slate-50 p-4 rounded border border-slate-200">
-                  <span className="block text-[10px] font-mono font-bold text-blue-600 uppercase tracking-widest mb-2 flex items-center gap-1.5">
-                    <User className="h-3.5 w-3.5 text-blue-600" /> Informasi Pelapor
-                  </span>
-                  {selectedReport.reporter_type === 'Anonim' ? (
-                    <p className="text-slate-400 italic text-xs font-mono uppercase tracking-wider">Pelapor bersifat Anonim (Kerahasiaan Terjaga)</p>
-                  ) : (
-                    <table className="min-w-full text-xs text-slate-700 font-mono">
-                      <tbody>
-                        <tr className="border-b border-slate-200/50 py-1 block flex justify-between">
-                          <td className="font-bold text-slate-500 uppercase tracking-widest text-[9px] py-1">Nama Pelapor:</td>
-                          <td className="text-slate-800 font-semibold">{selectedReport.reporter_name}</td>
-                        </tr>
-                        <tr className="border-b border-slate-200/50 py-1 block flex justify-between">
-                          <td className="font-bold text-slate-500 uppercase tracking-widest text-[9px] py-1">Email:</td>
-                          <td className="text-slate-800">{selectedReport.reporter_email}</td>
-                        </tr>
-                        <tr className="border-b border-slate-200/50 py-1 block flex justify-between">
-                          <td className="font-bold text-slate-500 uppercase tracking-widest text-[9px] py-1">No. HP:</td>
-                          <td className="text-slate-800">{selectedReport.reporter_phone}</td>
-                        </tr>
-                        <tr className="border-b border-slate-200/50 py-1 block flex justify-between">
-                          <td className="font-bold text-slate-500 uppercase tracking-widest text-[9px] py-1">Hubungan:</td>
-                          <td className="text-slate-800">{selectedReport.reporter_relation}</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-
-                {/* Accused Data */}
-                <div>
-                  <span className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-2">
-                    Pihak Terlapor
-                  </span>
-                  <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded border border-slate-200 text-xs font-mono">
-                    <div>
-                      <span className="block text-slate-400 text-[10px] uppercase tracking-wider">Nama Pelaku</span>
-                      <span className="font-bold text-slate-800 block mt-0.5">{selectedReport.accused_name}</span>
-                    </div>
-                    <div>
-                      <span className="block text-slate-400 text-[10px] uppercase tracking-wider">Jabatan & Unit</span>
-                      <span className="font-bold text-slate-800 block mt-0.5">
-                        {selectedReport.accused_position || '-'} {selectedReport.accused_department ? `(${selectedReport.accused_department})` : ''}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Case Meta */}
-                <div className="grid grid-cols-2 gap-4 text-xs font-mono">
-                  <div>
-                    <span className="block text-slate-500 uppercase tracking-widest text-[10px] font-bold">Kategori & Tanggal</span>
-                    <span className="block text-slate-800 font-bold mt-1">{selectedReport.category}</span>
-                    <span className="block text-slate-400 mt-0.5 text-[10px]">{selectedReport.incident_date}</span>
-                  </div>
-                  <div>
-                    <span className="block text-slate-500 uppercase tracking-widest text-[10px] font-bold">Lokasi Kejadian</span>
-                    <span className="block text-slate-800 font-bold mt-1">{selectedReport.location}</span>
-                  </div>
-                </div>
-
-                {/* Chronology Detail */}
-                <div>
-                  <span className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-2">
-                    Isi Kronologi Pelaporan
-                  </span>
-                  <div className="bg-slate-50 p-4 rounded border border-slate-200 text-xs text-slate-700 leading-relaxed font-mono whitespace-pre-wrap max-h-48 overflow-y-auto">
-                    {selectedReport.chronology}
-                  </div>
-                </div>
-
-                {/* Attachment */}
-                {selectedReport.attachment_name && (
-                  <div>
-                    <span className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-1.5">
-                      Dokumen Lampiran
-                    </span>
-                    <a
-                      href={selectedReport.attachment_name.includes('-') && !isNaN(Number(selectedReport.attachment_name.split('-')[0]))
-                        ? `/uploads/${selectedReport.attachment_name}`
-                        : `#/demo-download`
-                      }
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      download={selectedReport.attachment_name}
-                      onClick={(e) => {
-                        // If it's a seed report (no timestamp prefix), let's generate a demo file download dynamically
-                        if (!selectedReport.attachment_name.includes('-') || isNaN(Number(selectedReport.attachment_name.split('-')[0]))) {
-                          e.preventDefault();
-                          const demoContent = `Demo Content for: ${selectedReport.attachment_name}\nLaporan ID: ${selectedReport.id}\nTanggal Kejadian: ${selectedReport.incident_date}\nKronologi: ${selectedReport.chronology}`;
-                          const blob = new Blob([demoContent], { type: 'text/plain' });
-                          const url = URL.createObjectURL(blob);
-                          const link = document.createElement('a');
-                          link.href = url;
-                          link.download = selectedReport.attachment_name;
-                          link.click();
-                          URL.revokeObjectURL(url);
-                        }
-                      }}
-                      className="flex items-center justify-between gap-2 text-xs text-blue-600 hover:text-blue-800 font-mono bg-blue-50/50 hover:bg-blue-50 p-2.5 rounded-lg border border-blue-200 cursor-pointer transition-all"
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <FileText className="h-4 w-4 text-blue-600" />
-                        <span className="truncate max-w-[280px] font-bold">
-                          {selectedReport.attachment_name.includes('-') && !isNaN(Number(selectedReport.attachment_name.split('-')[0]))
-                            ? selectedReport.attachment_name.split('-').slice(1).join('-')
-                            : selectedReport.attachment_name}
-                        </span>
-                      </div>
-                      <span className="text-[9px] font-display font-bold uppercase tracking-widest text-blue-600 border border-blue-300 rounded px-1.5 py-0.5 bg-white">Unduh</span>
-                    </a>
-                  </div>
-                )}
-
-                {/* Admin Update Actions Panel */}
-                <div className="bg-white p-5 rounded border border-slate-200 shadow-sm space-y-4">
-                  <span className="block text-[10px] font-mono font-bold text-blue-600 uppercase tracking-widest border-b border-slate-100 pb-2 font-semibold">
-                    Aksi & Perkembangan Kasus (Investigator Utama)
-                  </span>
-
-                  <div>
-                    <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-1 block">Ubah Status Berkas</label>
-                    <select
-                      value={updateStatus}
-                      onChange={(e) => setUpdateStatus(e.target.value as any)}
-                      className="w-full text-xs bg-white border border-slate-300 text-slate-800 font-mono rounded py-2.5 px-3 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30"
-                    >
-                      <option value="Diterima">Diterima (Baru)</option>
-                      <option value="Investigasi">Investigasi Lapangan</option>
-                      <option value="Selesai">Selesai Ditangani</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-1 block">Catatan Tambahan Investigator Utama</label>
-                    <textarea
-                      rows={3}
-                      value={updateNotes}
-                      onChange={(e) => setUpdateNotes(e.target.value)}
-                      placeholder="Tulis tanggapan atau instruksi penyidikan berikutnya..."
-                      className="w-full text-xs bg-white border border-slate-300 text-slate-800 font-mono rounded p-2.5 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30"
-                    />
-                  </div>
-
-                  <button
-                    onClick={handleSaveReportUpdates}
-                    disabled={isAdminActionLoading}
-                    className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white font-bold font-mono text-xs uppercase tracking-widest py-3 rounded shadow-sm cursor-pointer transition-colors flex items-center justify-center gap-1"
-                  >
-                    {isAdminActionLoading ? (
-                      <>
-                        <RefreshCw className="h-3.5 w-3.5 animate-spin" /> Menyimpan...
-                      </>
-                    ) : (
-                      'Simpan Update Berkas'
-                    )}
-                  </button>
-                </div>
-
-                {/* Comments Thread for Investigator inside Detail Panel */}
-                <div className="border-t border-slate-200 pt-6 mt-6 space-y-4">
-                  <span className="block text-[10px] font-mono font-bold text-blue-600 uppercase tracking-widest flex items-center gap-1.5 font-semibold">
-                    <Send className="h-4 w-4 text-blue-600" /> Komunikasi Dua Arah dengan Pelapor
-                  </span>
+              <div className="flex-grow overflow-y-auto p-6 md:p-8 relative z-10 text-sm">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                   
-                  <p className="text-[10px] text-slate-400 font-mono leading-relaxed uppercase tracking-wider">
-                    Kirim tanggapan langsung kepada pelapor (anonim/identitas) di bawah ini. Pesan akan terlihat secara real-time saat pelapor melakukan cek status menggunakan kode verifikasi mereka.
-                  </p>
+                  {/* Left Column: Detail Laporan (Col span 7) */}
+                  <div className="lg:col-span-7 space-y-6">
+                    {/* Reporter Data */}
+                    <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 shadow-2xs">
+                      <span className="block text-[11px] font-mono font-bold text-blue-600 uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                        <User className="h-4 w-4 text-blue-600" /> Informasi Pelapor
+                      </span>
+                      {selectedReport.reporter_type === 'Anonim' ? (
+                        <p className="text-slate-400 italic text-sm font-sans uppercase tracking-wider">Pelapor bersifat Anonim (Kerahasiaan Terjaga)</p>
+                      ) : (
+                        <table className="min-w-full text-sm text-slate-700">
+                          <tbody>
+                            <tr className="border-b border-slate-200/50 py-2 flex justify-between items-center">
+                              <td className="font-bold text-slate-500 uppercase tracking-wider text-[11px] font-mono">Nama Pelapor:</td>
+                              <td className="text-slate-800 font-bold">{selectedReport.reporter_name}</td>
+                            </tr>
+                            <tr className="border-b border-slate-200/50 py-2 flex justify-between items-center">
+                              <td className="font-bold text-slate-500 uppercase tracking-wider text-[11px] font-mono">Email:</td>
+                              <td className="text-slate-800">{selectedReport.reporter_email}</td>
+                            </tr>
+                            <tr className="border-b border-slate-200/50 py-2 flex justify-between items-center">
+                              <td className="font-bold text-slate-500 uppercase tracking-wider text-[11px] font-mono">No. HP:</td>
+                              <td className="text-slate-800">{selectedReport.reporter_phone}</td>
+                            </tr>
+                            <tr className="py-2 flex justify-between items-center">
+                              <td className="font-bold text-slate-500 uppercase tracking-wider text-[11px] font-mono">Hubungan:</td>
+                              <td className="text-slate-800">{selectedReport.reporter_relation}</td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
 
-                  {/* Comment list for Investigator */}
-                  <div className="space-y-3 max-h-[250px] overflow-y-auto p-3 bg-slate-50 border border-slate-200 rounded-lg">
-                    {commentsLoading ? (
-                      <div className="flex items-center justify-center py-6 text-xs text-slate-400 font-mono uppercase tracking-wider gap-2">
-                        <RefreshCw className="h-4 w-4 animate-spin text-blue-500" /> Memuat diskusi...
-                      </div>
-                    ) : comments.length === 0 ? (
-                      <div className="text-center py-8 text-xs text-slate-400 font-mono uppercase tracking-wider">
-                        Belum ada riwayat tanggapan dua arah dengan pelapor.
-                      </div>
-                    ) : (
-                      comments.map((comment) => (
-                        <div
-                          key={comment.id}
-                          className={`flex flex-col max-w-[85%] ${
-                            comment.sender === 'Investigator' ? 'ml-auto items-end' : 'mr-auto items-start'
-                          }`}
-                        >
-                          <div className="flex items-center gap-1.5 mb-1">
-                            {comment.sender === 'Investigator' ? (
-                              <>
-                                <ShieldCheck className="h-3 w-3 text-blue-600" />
-                                <span className="text-[9px] font-mono font-bold text-blue-600 uppercase tracking-wider bg-blue-50 border border-blue-100 px-1.5 py-0.5 rounded">Anda (Investigator)</span>
-                              </>
-                            ) : (
-                              <>
-                                <User className="h-3 w-3 text-slate-500" />
-                                <span className="text-[9px] font-mono font-bold text-slate-500 uppercase tracking-wider bg-slate-200 border border-slate-300 px-1.5 py-0.5 rounded">Pelapor</span>
-                              </>
-                            )}
-                            <span className="text-[8px] text-slate-400 font-mono">{comment.created_at}</span>
-                          </div>
-                          <div
-                            className={`p-3 rounded-lg text-xs font-mono leading-relaxed shadow-xs ${
-                              comment.sender === 'Investigator'
-                                ? 'bg-blue-600 text-white rounded-tr-none'
-                                : 'bg-white text-slate-800 border border-slate-200 rounded-tl-none'
-                            }`}
-                          >
-                            {comment.comment}
-                          </div>
+                    {/* Accused Data */}
+                    <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 shadow-2xs">
+                      <span className="block text-[11px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-3">
+                        Pihak Terlapor
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                        <div className="bg-white p-3.5 rounded-lg border border-slate-200/60">
+                          <span className="block text-slate-400 text-[10px] font-mono uppercase tracking-wider">Nama Pelaku</span>
+                          <span className="font-bold text-slate-800 block mt-1">{selectedReport.accused_name}</span>
                         </div>
-                      ))
+                        <div className="bg-white p-3.5 rounded-lg border border-slate-200/60">
+                          <span className="block text-slate-400 text-[10px] font-mono uppercase tracking-wider">Jabatan & Unit</span>
+                          <span className="font-bold text-slate-800 block mt-1">
+                            {selectedReport.accused_position || '-'} {selectedReport.accused_department ? `(${selectedReport.accused_department})` : ''}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Case Meta */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-5 rounded-xl border border-slate-200 shadow-2xs">
+                      <div>
+                        <span className="block text-slate-500 uppercase tracking-widest text-[11px] font-mono font-bold">Kategori & Tanggal</span>
+                        <span className="block text-slate-800 font-bold mt-1 text-sm">{selectedReport.category}</span>
+                        <span className="block text-slate-400 mt-1 font-mono text-xs">{selectedReport.incident_date}</span>
+                      </div>
+                      <div>
+                        <span className="block text-slate-500 uppercase tracking-widest text-[11px] font-mono font-bold">Lokasi Kejadian</span>
+                        <span className="block text-slate-800 font-bold mt-1 text-sm">{selectedReport.location}</span>
+                      </div>
+                    </div>
+
+                    {/* Chronology Detail */}
+                    <div>
+                      <span className="block text-[11px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-2">
+                        Isi Kronologi Pelaporan
+                      </span>
+                      <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 text-slate-700 leading-relaxed font-sans whitespace-pre-wrap max-h-60 overflow-y-auto shadow-2xs">
+                        {selectedReport.chronology}
+                      </div>
+                    </div>
+
+                    {/* Attachment */}
+                    {selectedReport.attachment_name && (
+                      <div>
+                        <span className="block text-[11px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-2">
+                          Dokumen Lampiran
+                        </span>
+                        <a
+                          href={selectedReport.attachment_name.includes('-') && !isNaN(Number(selectedReport.attachment_name.split('-')[0]))
+                            ? `/uploads/${selectedReport.attachment_name}`
+                            : `#/demo-download`
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          download={selectedReport.attachment_name}
+                          onClick={(e) => {
+                            if (!selectedReport.attachment_name.includes('-') || isNaN(Number(selectedReport.attachment_name.split('-')[0]))) {
+                              e.preventDefault();
+                              const demoContent = `Demo Content for: ${selectedReport.attachment_name}\nLaporan ID: ${selectedReport.id}\nTanggal Kejadian: ${selectedReport.incident_date}\nKronologi: ${selectedReport.chronology}`;
+                              const blob = new Blob([demoContent], { type: 'text/plain' });
+                              const url = URL.createObjectURL(blob);
+                              const link = document.createElement('a');
+                              link.href = url;
+                              link.download = selectedReport.attachment_name;
+                              link.click();
+                              URL.revokeObjectURL(url);
+                            }
+                          }}
+                          className="flex items-center justify-between gap-3 text-sm text-blue-600 hover:text-blue-800 bg-blue-50/50 hover:bg-blue-50 p-3.5 rounded-xl border border-blue-200 cursor-pointer transition-all shadow-2xs"
+                        >
+                          <div className="flex items-center gap-2.5 truncate">
+                            <FileText className="h-5 w-5 text-blue-600 shrink-0" />
+                            <span className="truncate max-w-[280px] font-bold">
+                              {selectedReport.attachment_name.includes('-') && !isNaN(Number(selectedReport.attachment_name.split('-')[0]))
+                                ? selectedReport.attachment_name.split('-').slice(1).join('-')
+                                : selectedReport.attachment_name}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-display font-bold uppercase tracking-widest text-blue-600 border border-blue-300 rounded-lg px-2.5 py-1 bg-white shadow-2xs shrink-0">Unduh</span>
+                        </a>
+                      </div>
                     )}
                   </div>
 
-                  {/* Comment Input for Investigator */}
-                  <div className="flex gap-2">
-                    <textarea
-                      rows={2}
-                      value={newCommentText}
-                      onChange={(e) => setNewCommentText(e.target.value)}
-                      placeholder="Tulis pesan kepatuhan / tindak lanjut resmi untuk pelapor..."
-                      className="flex-grow text-xs bg-white border border-slate-300 text-slate-800 font-mono rounded-lg p-2.5 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 resize-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleAddComment(selectedReport.id, true)}
-                      disabled={!newCommentText.trim()}
-                      className="bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-mono font-bold text-xs uppercase tracking-widest px-4 rounded-lg cursor-pointer transition-colors flex flex-col items-center justify-center gap-1.5"
-                    >
-                      <Send className="h-4 w-4" />
-                      <span>Kirim</span>
-                    </button>
+                  {/* Right Column: Kontrol & Diskusi (Col span 5) */}
+                  <div className="lg:col-span-5 space-y-6">
+                    {/* Admin Update Actions Panel */}
+                    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+                      <span className="block text-[11px] font-mono font-bold text-blue-600 uppercase tracking-widest border-b border-slate-100 pb-2 font-semibold">
+                        Aksi & Perkembangan Kasus
+                      </span>
+
+                      <div>
+                        <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-1.5 block">Ubah Status Berkas</label>
+                        <select
+                          value={updateStatus}
+                          onChange={(e) => setUpdateStatus(e.target.value as any)}
+                          className="w-full text-sm bg-white border border-slate-300 text-slate-800 rounded-lg py-2.5 px-3 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30"
+                        >
+                          <option value="Diterima">Diterima (Baru)</option>
+                          <option value="Investigasi">Investigasi Lapangan</option>
+                          <option value="Selesai">Selesai Ditangani</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-1.5 block">Catatan Tambahan Investigator Utama</label>
+                        <textarea
+                          rows={3}
+                          value={updateNotes}
+                          onChange={(e) => setUpdateNotes(e.target.value)}
+                          placeholder="Tulis tanggapan atau instruksi penyidikan berikutnya..."
+                          className="w-full text-sm bg-white border border-slate-300 text-slate-800 rounded-lg p-3 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30"
+                        />
+                      </div>
+
+                      <button
+                        onClick={handleSaveReportUpdates}
+                        disabled={isAdminActionLoading}
+                        className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white font-bold text-sm uppercase tracking-wider py-3 rounded-xl shadow-sm cursor-pointer transition-colors flex items-center justify-center gap-1.5"
+                      >
+                        {isAdminActionLoading ? (
+                          <>
+                            <RefreshCw className="h-4 w-4 animate-spin" /> Menyimpan...
+                          </>
+                        ) : (
+                          'Simpan Update Berkas'
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Comments Thread for Investigator inside Detail Panel */}
+                    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+                      <span className="block text-[11px] font-mono font-bold text-blue-600 uppercase tracking-widest flex items-center gap-1.5 font-semibold">
+                        <Send className="h-4 w-4 text-blue-600" /> Komunikasi Dua Arah
+                      </span>
+                      
+                      <p className="text-[11px] text-slate-400 font-sans leading-normal uppercase tracking-wider">
+                        Kirim tanggapan langsung kepada pelapor secara anonim & aman. Pesan akan terlihat secara real-time saat pelapor melakukan cek status.
+                      </p>
+
+                      {/* Comment list for Investigator */}
+                      <div className="space-y-3 max-h-[300px] overflow-y-auto p-4 bg-slate-50 border border-slate-200 rounded-xl">
+                        {commentsLoading ? (
+                          <div className="flex items-center justify-center py-8 text-sm text-slate-400 font-mono uppercase tracking-wider gap-2">
+                            <RefreshCw className="h-4 w-4 animate-spin text-blue-500" /> Memuat diskusi...
+                          </div>
+                        ) : comments.length === 0 ? (
+                          <div className="text-center py-10 text-sm text-slate-400 font-sans uppercase tracking-wider">
+                            Belum ada riwayat tanggapan dua arah dengan pelapor.
+                          </div>
+                        ) : (
+                          comments.map((comment) => (
+                            <div
+                              key={comment.id}
+                              className={`flex flex-col max-w-[85%] ${
+                                comment.sender === 'Investigator' ? 'ml-auto items-end' : 'mr-auto items-start'
+                              }`}
+                            >
+                              <div className="flex items-center gap-1.5 mb-1">
+                                {comment.sender === 'Investigator' ? (
+                                  <>
+                                    <ShieldCheck className="h-3.5 w-3.5 text-blue-600" />
+                                    <span className="text-[10px] font-mono font-bold text-blue-600 uppercase tracking-wider bg-blue-50 border border-blue-100 px-1.5 py-0.5 rounded">Investigator</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <User className="h-3.5 w-3.5 text-slate-500" />
+                                    <span className="text-[10px] font-mono font-bold text-slate-500 uppercase tracking-wider bg-slate-200 border border-slate-300 px-1.5 py-0.5 rounded">Pelapor</span>
+                                  </>
+                                )}
+                                <span className="text-[9px] text-slate-400 font-mono">{comment.created_at}</span>
+                              </div>
+                              <div
+                                className={`p-3 rounded-xl text-sm leading-relaxed shadow-xs ${
+                                  comment.sender === 'Investigator'
+                                    ? 'bg-blue-600 text-white rounded-tr-none'
+                                    : 'bg-white text-slate-800 border border-slate-200 rounded-tl-none'
+                                }`}
+                              >
+                                {comment.comment}
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+
+                      {/* Comment Input for Investigator */}
+                      <div className="flex gap-2">
+                        <textarea
+                          rows={2}
+                          value={newCommentText}
+                          onChange={(e) => setNewCommentText(e.target.value)}
+                          placeholder="Tulis pesan resmi..."
+                          className="flex-grow text-sm bg-white border border-slate-300 text-slate-800 rounded-xl p-3 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 resize-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleAddComment(selectedReport.id, true)}
+                          disabled={!newCommentText.trim()}
+                          className="bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold text-xs uppercase tracking-wider px-4 rounded-xl cursor-pointer transition-colors flex flex-col items-center justify-center gap-1.5 shrink-0"
+                        >
+                          <Send className="h-4 w-4" />
+                          <span>Kirim</span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
+
                 </div>
               </div>
             </motion.div>
@@ -2060,7 +2079,17 @@ export default function App() {
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-3 gap-8 relative z-10">
           <div>
-            <h4 className="font-bold text-xs font-mono text-slate-800 uppercase tracking-widest border-b border-slate-200 pb-2 mb-4">PT. Solusi Integrasi Pratama</h4>
+            <div className="flex items-center gap-3 border-b border-slate-200 pb-2 mb-4">
+              <img 
+                src={sipLogo} 
+                alt="SIP Logo" 
+                className="h-10 w-auto object-contain bg-white p-1 rounded border border-slate-100 shadow-2xs"
+                referrerPolicy="no-referrer"
+              />
+              <span className="font-bold text-xs font-mono text-slate-800 uppercase tracking-widest">
+                PT. Solusi Integrasi Pratama
+              </span>
+            </div>
             <p className="text-xs font-mono leading-relaxed text-slate-500">
               Berkomitmen untuk menyelenggarakan proses bisnis yang sehat, beretika, profesional, dan menentang keras segala bentuk pelanggaran atau fraud.
             </p>
