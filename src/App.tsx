@@ -29,7 +29,8 @@ import {
   Send,
   Sparkles,
   ExternalLink,
-  Download
+  Download,
+  Trash2
 } from 'lucide-react';
 import { Report, ActiveTab, ReportComment } from './types';
 import sipLogo from './assets/images/sip_logo_1783949102828.jpg';
@@ -83,6 +84,10 @@ export default function App() {
   const [updateStatus, setUpdateStatus] = useState<'Diterima' | 'Investigasi' | 'Selesai'>('Diterima');
   const [updateNotes, setUpdateNotes] = useState<string>('');
   const [isAdminActionLoading, setIsAdminActionLoading] = useState<boolean>(false);
+
+  // Delete Confirmation Dialog State
+  const [reportToDelete, setReportToDelete] = useState<string | null>(null);
+  const [deleteSuccessMessage, setDeleteSuccessMessage] = useState<string>('');
 
   // Admin Login State
   const [adminToken, setAdminToken] = useState<string | null>(localStorage.getItem('adminToken'));
@@ -313,6 +318,183 @@ export default function App() {
     }
   };
 
+  // Handle Download Ticket Registration Number as Image (PNG)
+  const handleDownloadTicket = () => {
+    if (!submittedTicket) return;
+    
+    // Create canvas
+    const canvas = document.createElement("canvas");
+    canvas.width = 800;
+    canvas.height = 540;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    // Helper to wrap text nicely on canvas
+    const wrapText = (
+      context: CanvasRenderingContext2D,
+      text: string,
+      x: number,
+      y: number,
+      maxWidth: number,
+      lineHeight: number
+    ): number => {
+      const words = text.split(' ');
+      let line = '';
+      let currentY = y;
+      for (let n = 0; n < words.length; n++) {
+        const testLine = line + words[n] + ' ';
+        const metrics = context.measureText(testLine);
+        const testWidth = metrics.width;
+        if (testWidth > maxWidth && n > 0) {
+          context.fillText(line, x, currentY);
+          line = words[n] + ' ';
+          currentY += lineHeight;
+        } else {
+          line = testLine;
+        }
+      }
+      context.fillText(line, x, currentY);
+      return currentY + lineHeight;
+    };
+
+    // 1. Draw solid dark-slate/blue background container
+    ctx.fillStyle = "#f8fafc"; // slate-50
+    ctx.fillRect(0, 0, 800, 540);
+
+    // 2. Draw card container with border & light shadow
+    const x = 30;
+    const y = 30;
+    const w = 740;
+    const h = 480;
+    const r = 16; // border radius
+    
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#e2e8f0"; // slate-200
+    ctx.stroke();
+
+    // 3. Draw Header Title and Company Name
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#0f766e"; // emerald-700
+    ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
+    ctx.fillText("WBS PORTAL - SIP LAPOR!", 400, 75);
+
+    ctx.fillStyle = "#64748b"; // slate-500
+    ctx.font = "bold 13px system-ui, -apple-system, sans-serif";
+    ctx.fillText("PT. SOLUSI INTEGRASI PRATAMA", 400, 100);
+
+    // 4. Draw Header Divider Line
+    ctx.beginPath();
+    ctx.moveTo(60, 125);
+    ctx.lineTo(740, 125);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "#e2e8f0";
+    ctx.stroke();
+
+    // 5. Draw Registration label
+    ctx.fillStyle = "#94a3b8"; // slate-400
+    ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
+    ctx.fillText("NOMOR REGISTRASI LAPORAN", 400, 160);
+
+    // 6. Draw Registration Code Pill/Card
+    const pillX = 250;
+    const pillY = 180;
+    const pillW = 300;
+    const pillH = 72;
+    const pillR = 12;
+
+    ctx.beginPath();
+    ctx.moveTo(pillX + pillR, pillY);
+    ctx.lineTo(pillX + pillW - pillR, pillY);
+    ctx.quadraticCurveTo(pillX + pillW, pillY, pillX + pillW, pillY + pillR);
+    ctx.lineTo(pillX + pillW, pillY + pillH - pillR);
+    ctx.quadraticCurveTo(pillX + pillW, pillY + pillH, pillX + pillW - pillR, pillY + pillH);
+    ctx.lineTo(pillX + pillR, pillY + pillH);
+    ctx.quadraticCurveTo(pillX, pillY + pillH, pillX, pillY + pillH - pillR);
+    ctx.lineTo(pillX, pillY + pillR);
+    ctx.quadraticCurveTo(pillX, pillY, pillX + pillR, pillY);
+    ctx.closePath();
+    ctx.fillStyle = "#f0fdf4"; // emerald-50
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#bbf7d0"; // emerald-200
+    ctx.stroke();
+
+    // Draw Code inside the Pill
+    ctx.fillStyle = "#047857"; // emerald-700
+    ctx.font = "bold 32px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+    ctx.textBaseline = "middle";
+    ctx.fillText(submittedTicket.id, 400, pillY + (pillH / 2));
+    ctx.textBaseline = "alphabetic"; // reset baseline
+
+    // 7. Draw Red Warning Card / Container
+    const warnX = 60;
+    const warnY = 280;
+    const warnW = 680;
+    const warnH = 200;
+    const warnR = 12;
+
+    ctx.beginPath();
+    ctx.moveTo(warnX + warnR, warnY);
+    ctx.lineTo(warnX + warnW - warnR, warnY);
+    ctx.quadraticCurveTo(warnX + warnW, warnY, warnX + warnW, warnY + warnR);
+    ctx.lineTo(warnX + warnW, warnY + warnH - warnR);
+    ctx.quadraticCurveTo(warnX + warnW, warnY + warnH, warnX + warnW - warnR, warnY + warnH);
+    ctx.lineTo(warnX + warnR, warnY + warnH);
+    ctx.quadraticCurveTo(warnX, warnY + warnH, warnX, warnY + warnH - warnR);
+    ctx.lineTo(warnX, warnY + warnR);
+    ctx.quadraticCurveTo(warnX, warnY, warnX + warnR, warnY);
+    ctx.closePath();
+    ctx.fillStyle = "#fff1f2"; // rose-50
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "#fecdd3"; // rose-200
+    ctx.stroke();
+
+    // Draw warning text inside
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#be123c"; // rose-700
+    ctx.font = "bold 13px system-ui, -apple-system, sans-serif";
+    
+    const warnText1 = "PENTING : CATAT DAN SIMPAN NOMOR REGISTRASI. ANDA MEMBUTUHKANNYA UNTUK MEMANTAU STATUS PERKEMBANGAN KASUS ANDA.";
+    const nextY = wrapText(ctx, warnText1, 90, 320, 620, 22);
+
+    // Inner divider line in warning box
+    ctx.beginPath();
+    ctx.moveTo(90, nextY + 8);
+    ctx.lineTo(710, nextY + 8);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "#fda4af"; // rose-300
+    ctx.stroke();
+
+    // Disclaimer text
+    ctx.fillStyle = "#e11d48"; // rose-600
+    ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
+    const warnText2 = "#DISCLAIMER : UNTUK MENJAGA KERAHASIAAN PENUH, KODE INI TIDAK DIKIRIM KE EMAIL ATAU NOMOR TELEPON MANAPUN.";
+    wrapText(ctx, warnText2, 90, nextY + 34, 620, 20);
+
+    // 8. Download image trigger
+    const imageUrl = canvas.toDataURL("image/png");
+    const link = document.createElement("a");
+    link.download = `WBS-REGISTRASI-${submittedTicket.id}.png`;
+    link.href = imageUrl;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   // Handle Status Check
   const handleStatusCheck = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -429,6 +611,38 @@ export default function App() {
       await fetchReports();
       setSelectedReport(null);
       alert(`Berkas ${selectedReport.id} berhasil diperbarui.`);
+    } catch (error: any) {
+      alert(error.message);
+    } finally {
+      setIsAdminActionLoading(false);
+    }
+  };
+
+  // Trigger Custom React Delete Confirmation Modal
+  const handleDeleteReport = (reportId: string) => {
+    setDeleteSuccessMessage('');
+    setReportToDelete(reportId);
+  };
+
+  // Execute deletion via API
+  const executeDeleteReport = async (reportId: string) => {
+    setIsAdminActionLoading(true);
+    try {
+      const response = await fetch(`/api/reports/${reportId}`, {
+        method: 'DELETE',
+        headers: { 
+          'Authorization': `Bearer ${adminToken}`
+        }
+      });
+
+      if (!response.ok) {
+        const errData = await response.json();
+        throw new Error(errData.error || 'Gagal menghapus laporan');
+      }
+
+      await fetchReports();
+      setSelectedReport(null);
+      setDeleteSuccessMessage(`Laporan ${reportId} berhasil dihapus.`);
     } catch (error: any) {
       alert(error.message);
     } finally {
@@ -560,15 +774,24 @@ export default function App() {
               <img 
                 src={sipLogo} 
                 alt="SIP Logo" 
-                className="h-14 w-auto object-contain py-1"
+                style={{ width: '125px', height: '80px' }}
+                className="object-contain py-1"
                 referrerPolicy="no-referrer"
               />
               <div className="h-10 w-px bg-slate-200 hidden sm:block" />
               <div>
-                <h1 className="text-slate-800 font-bold tracking-tight text-sm uppercase font-display flex items-center gap-2">
+                <h1 
+                  style={{ width: '340px', height: '46.2656px', fontSize: '21px', color: '#3176e4' }}
+                  className="font-bold tracking-tight uppercase font-display flex items-center gap-2"
+                >
                   WBS PORTAL - SIP LAPOR! <span className="text-blue-700 font-sans font-bold text-[10px] bg-blue-50 px-2 py-0.5 rounded border border-blue-100">INTEGRITAS</span>
                 </h1>
-                <p className="text-[10px] font-sans text-blue-600 uppercase tracking-wider font-bold">PT. SOLUSI INTEGRASI PRATAMA</p>
+                <p 
+                  style={{ width: '240.547px', height: '20px', fontSize: '13px', color: '#0a0909' }}
+                  className="font-sans uppercase tracking-wider font-bold"
+                >
+                  PT. SOLUSI INTEGRASI PRATAMA
+                </p>
               </div>
             </div>
 
@@ -699,7 +922,7 @@ export default function App() {
                       </div>
                       <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 hover:border-blue-300 hover:bg-blue-50/20 transition-all duration-300 group">
                         <h4 className="font-bold text-xs text-slate-800 flex items-center gap-2 mb-1.5 group-hover:text-blue-700 transition-colors font-display">
-                          <span className="h-2 w-2 bg-emerald-500 rounded-full" /> Pelanggaran K3 & Hukum
+                          <span className="h-2 w-2 bg-emerald-500 rounded-full" /> Pelanggaran K3 & Lingkungan
                         </h4>
                         <p className="text-[11px] text-slate-500 leading-relaxed">Pengabaian aturan keselamatan kerja, perusakan lingkungan, pemalsuan dokumen atau data perusahaan.</p>
                       </div>
@@ -836,37 +1059,27 @@ export default function App() {
                   {/* Accused Section */}
                   <div>
                     <h4 className="text-xs font-bold text-slate-800 mb-4 pb-1 border-b border-slate-200 uppercase tracking-widest font-display flex items-center gap-2">
-                      <span className="text-blue-600 font-mono">02.</span> Pihak Terlapor
+                      <span className="text-blue-600 font-mono">02.</span> Identitas Terlapor
                     </h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-[10px] font-sans font-bold text-slate-500 uppercase tracking-widest mb-1.5">Nama Terlapor *</label>
+                        <label className="block text-[10px] font-sans font-bold text-slate-500 uppercase tracking-widest mb-1.5">Nama Orang yang Dilaporkan *</label>
                         <input
                           type="text"
                           required
                           value={accusedName}
                           onChange={(e) => setAccusedName(e.target.value)}
-                          placeholder="Nama lengkap pelaku"
+                          placeholder="Tulis nama lengkap terlapor"
                           className="w-full text-xs bg-white border border-slate-300 rounded-lg py-2.5 px-3 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30"
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-sans font-bold text-slate-500 uppercase tracking-widest mb-1.5">Jabatan Terlapor</label>
+                        <label className="block text-[10px] font-sans font-bold text-slate-500 uppercase tracking-widest mb-1.5">Jabatan / Posisi</label>
                         <input
                           type="text"
                           value={accusedPosition}
                           onChange={(e) => setAccusedPosition(e.target.value)}
-                          placeholder="Jabatan terlapor (jika tahu)"
-                          className="w-full text-xs bg-white border border-slate-300 rounded-lg py-2.5 px-3 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-sans font-bold text-slate-500 uppercase tracking-widest mb-1.5">Departemen / Unit Kerja</label>
-                        <input
-                          type="text"
-                          value={accusedDepartment}
-                          onChange={(e) => setAccusedDepartment(e.target.value)}
-                          placeholder="Departemen (jika tahu)"
+                          placeholder="Tulis jabatannya (jika Anda tahu)"
                           className="w-full text-xs bg-white border border-slate-300 rounded-lg py-2.5 px-3 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30"
                         />
                       </div>
@@ -1080,22 +1293,27 @@ export default function App() {
                           Terima kasih atas kepedulian Anda. Laporan Anda telah berhasil masuk ke antrean investigasi PT. Solusi Integrasi Pratama. Identitas Anda terenkripsi dengan aman.
                         </p>
 
-                        <div className="mt-6 p-4 bg-white rounded border border-emerald-100 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div>
-                            <span className="block text-[10px] font-mono text-slate-500 uppercase tracking-widest">Nomor Registrasi Laporan</span>
-                            <span className="block text-sm font-mono font-bold text-emerald-700 mt-1 select-all">{submittedTicket.id}</span>
-                          </div>
-                          <div>
-                            <span className="block text-[10px] font-mono text-slate-500 uppercase tracking-widest flex items-center gap-1">
-                              <Lock className="h-3.5 w-3.5 text-rose-600" /> Kode Verifikasi Pengaduan
-                            </span>
-                            <span className="block text-sm font-mono font-bold text-rose-600 mt-1 select-all">{submittedTicket.verification_code}</span>
-                          </div>
+                        <div className="mt-6 p-5 bg-white rounded-xl border border-emerald-100 flex flex-col items-center justify-center text-center">
+                          <span className="block text-xs font-mono text-slate-500 uppercase tracking-widest mb-1.5">Nomor Registrasi Laporan</span>
+                          <span className="block text-3xl font-mono font-black text-emerald-700 select-all tracking-wider mb-4">{submittedTicket.id}</span>
+                          <button
+                            type="button"
+                            onClick={handleDownloadTicket}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold uppercase tracking-wider rounded-lg shadow-sm transition-all duration-150 cursor-pointer"
+                          >
+                            <Download className="h-4 w-4" /> Download Nomor Registrasi
+                          </button>
                         </div>
 
-                        <p className="text-[10px] text-rose-700 mt-4 leading-normal font-mono uppercase tracking-wider">
-                          ⚠ PENTING: Catat dan simpan dengan baik Nomor Registrasi dan Kode Verifikasi di atas. Untuk menjaga kerahasiaan penuh, kode ini tidak dikirim ke email atau nomor telepon manapun. Anda membutuhkannya untuk memantau status perkembangan kasus Anda di portal pemantau di bawah ini.
-                        </p>
+                        <div className="mt-5 space-y-3 bg-rose-50 border border-rose-200/60 p-4 rounded-xl text-rose-700 font-mono font-bold tracking-wide uppercase text-xs">
+                          <p className="leading-relaxed">
+                            PENTING : CATAT DAN SIMPAN NOMOR REGISTRASI. 
+                            ANDA MEMBUTUHKANNYA UNTUK MEMANTAU STATUS PERKEMBANGAN KASUS ANDA.
+                          </p>
+                          <p className="leading-relaxed text-rose-600 border-t border-rose-200/50 pt-2 text-[11px] font-medium">
+                            #DISCLAIMER : UNTUK MENJAGA KERAHASIAAN PENUH, KODE INI TIDAK DIKIRIM KE EMAIL ATAU NOMOR TELEPON MANAPUN.
+                          </p>
+                        </div>
                       </div>
                     </div>
                   </motion.div>
@@ -1115,29 +1333,21 @@ export default function App() {
 
                 <div className="p-6 sm:p-8 relative z-10">
                   <form onSubmit={handleStatusCheck} className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-                    <div className="md:col-span-5">
+                    <div className="md:col-span-9">
                       <label className="block text-[10px] font-sans font-bold text-slate-500 uppercase tracking-widest mb-1.5">Nomor Registrasi Laporan *</label>
                       <input
                         type="text"
                         required
                         value={checkTicketId}
-                        onChange={(e) => setCheckTicketId(e.target.value)}
-                        placeholder="Contoh: WBS-2026-123456"
+                        onChange={(e) => {
+                          setCheckTicketId(e.target.value);
+                          setCheckVerificationCode(e.target.value);
+                        }}
+                        placeholder="Contoh: WBS-2563"
                         className="w-full text-xs bg-white border border-slate-300 rounded-lg py-2.5 px-3 text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30"
                       />
                     </div>
-                    <div className="md:col-span-5">
-                      <label className="block text-[10px] font-sans font-bold text-slate-500 uppercase tracking-widest mb-1.5">Kode Verifikasi Keamanan *</label>
-                      <input
-                        type="text"
-                        required
-                        value={checkVerificationCode}
-                        onChange={(e) => setCheckVerificationCode(e.target.value)}
-                        placeholder="Contoh: SEC-1234"
-                        className="w-full text-xs bg-white border border-slate-300 rounded-lg py-2.5 px-3 text-rose-600 font-mono focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30"
-                      />
-                    </div>
-                    <div className="md:col-span-2">
+                    <div className="md:col-span-3">
                       <button
                         type="submit"
                         disabled={checkLoading}
@@ -1167,7 +1377,7 @@ export default function App() {
                       <div>
                         <span className="font-bold uppercase tracking-wider block">Verifikasi Gagal:</span>
                         <p className="mt-1 text-slate-600 font-sans">{checkError}</p>
-                        <p className="text-[10px] text-rose-600 mt-1 uppercase tracking-wider font-bold">Harap periksa kembali Nomor Registrasi (WBS-2026-xxxxxx) dan Kode Verifikasi (SEC-xxxx) Anda. Kasus bersifat case-sensitive.</p>
+                        <p className="text-[10px] text-rose-600 mt-1 uppercase tracking-wider font-bold">Harap periksa kembali Nomor Registrasi Anda (Contoh: WBS-2563). Kasus bersifat case-sensitive.</p>
                       </div>
                     </motion.div>
                   )}
@@ -1951,6 +2161,18 @@ export default function App() {
                           'Simpan Update Berkas'
                         )}
                       </button>
+
+                      <div className="border-t border-slate-100 pt-4 flex flex-col gap-2">
+                        <span className="block text-[10px] font-mono font-bold text-rose-500 uppercase tracking-widest">Kelola Laporan Spam</span>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteReport(selectedReport.id)}
+                          disabled={isAdminActionLoading}
+                          className="w-full bg-rose-50 hover:bg-rose-100 disabled:bg-slate-100 text-rose-700 disabled:text-slate-400 border border-rose-200 disabled:border-slate-200 font-bold text-xs uppercase tracking-wider py-2.5 rounded-xl shadow-xs cursor-pointer transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <Trash2 className="h-4 w-4" /> Hapus Laporan (Spam / Tidak Jelas)
+                        </button>
+                      </div>
                     </div>
 
                     {/* Comments Thread for Investigator inside Detail Panel */}
@@ -2038,6 +2260,104 @@ export default function App() {
         )}
       </AnimatePresence>
 
+      {/* Custom Delete Confirmation Modal */}
+      <AnimatePresence>
+        {reportToDelete && (
+          <div className="fixed inset-0 flex items-center justify-center z-[100] px-4">
+            {/* Backdrop */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.6 }}
+              exit={{ opacity: 0 }}
+              onClick={() => {
+                if (!isAdminActionLoading && !deleteSuccessMessage) {
+                  setReportToDelete(null);
+                }
+              }}
+              className="absolute inset-0 bg-slate-900/80 backdrop-blur-xs cursor-pointer"
+            />
+
+            {/* Modal Box */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="relative bg-white w-full max-w-md rounded-2xl shadow-xl overflow-hidden border border-slate-200 z-10 p-6 flex flex-col"
+            >
+              {!deleteSuccessMessage ? (
+                <>
+                  <div className="flex items-center justify-center h-12 w-12 rounded-full bg-rose-50 text-rose-600 mb-4 mx-auto border border-rose-100">
+                    <Trash2 className="h-6 w-6" />
+                  </div>
+
+                  <h3 className="text-base font-bold text-slate-800 text-center font-display uppercase tracking-wider">
+                    Konfirmasi Hapus Laporan
+                  </h3>
+                  
+                  <p className="text-xs text-slate-600 text-center mt-3 leading-relaxed">
+                    Apakah Anda yakin ingin menghapus laporan dengan nomor registrasi <span className="font-mono font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-100">{reportToDelete}</span>?
+                  </p>
+                  
+                  <p className="text-[11px] text-rose-600 font-medium bg-rose-50/50 rounded-xl p-3 border border-rose-100/50 mt-4 leading-relaxed font-sans text-center uppercase tracking-wider">
+                    Tindakan ini bersifat PERMANEN dan laporan yang terindikasi SPAM atau tidak jelas akan dihapus sepenuhnya beserta seluruh lampiran dan komentar diskusi.
+                  </p>
+
+                  <div className="mt-6 grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      disabled={isAdminActionLoading}
+                      onClick={() => setReportToDelete(null)}
+                      className="w-full bg-slate-100 hover:bg-slate-200 disabled:bg-slate-100 text-slate-700 font-bold text-xs uppercase tracking-wider py-3 rounded-xl transition-colors cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isAdminActionLoading}
+                      onClick={() => executeDeleteReport(reportToDelete)}
+                      className="w-full bg-rose-600 hover:bg-rose-700 disabled:bg-slate-300 text-white font-bold text-xs uppercase tracking-wider py-3 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-sm"
+                    >
+                      {isAdminActionLoading ? (
+                        <>
+                          <RefreshCw className="h-4 w-4 animate-spin" /> Menghapus...
+                        </>
+                      ) : (
+                        'Ya, Hapus'
+                      )}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center justify-center h-12 w-12 rounded-full bg-emerald-50 text-emerald-600 mb-4 mx-auto border border-emerald-100">
+                    <CheckCircle className="h-6 w-6" />
+                  </div>
+
+                  <h3 className="text-base font-bold text-slate-800 text-center font-display uppercase tracking-wider">
+                    Laporan Berhasil Dihapus
+                  </h3>
+                  
+                  <p className="text-xs text-slate-600 text-center mt-3 leading-relaxed">
+                    Laporan <span className="font-mono font-bold text-slate-700">{reportToDelete}</span> telah berhasil dihapus sepenuhnya dari database.
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReportToDelete(null);
+                      setDeleteSuccessMessage('');
+                    }}
+                    className="mt-6 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase tracking-wider py-3 rounded-xl transition-colors cursor-pointer shadow-sm animate-pulse"
+                  >
+                    Selesai
+                  </button>
+                </>
+              )}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
       {/* Footer */}
       <footer className="bg-slate-50 text-slate-600 py-12 border-t border-slate-200">
         {/* Static Integrated Navigation Switcher inside Footer */}
@@ -2083,7 +2403,8 @@ export default function App() {
               <img 
                 src={sipLogo} 
                 alt="SIP Logo" 
-                className="h-10 w-auto object-contain bg-white p-1 rounded border border-slate-100 shadow-2xs"
+                style={{ width: '100px', height: '72px' }}
+                className="object-contain bg-white p-1 rounded border border-slate-100 shadow-2xs"
                 referrerPolicy="no-referrer"
               />
               <span className="font-bold text-xs font-mono text-slate-800 uppercase tracking-widest">

@@ -10,7 +10,11 @@ import {
   updateReportStatus,
   checkReportStatus,
   getCommentsByReportId,
-  addComment
+  addComment,
+  deleteReport,
+  saveAttachment,
+  getAttachment,
+  restorePhysicalFiles
 } from './server-db.js';
 
 dotenv.config();
@@ -43,8 +47,36 @@ async function startServer() {
     fs.mkdirSync(uploadsDir, { recursive: true });
   }
 
-  // Serve uploaded files statically
-  app.use('/uploads', express.static(uploadsDir));
+  // Auto-restore any missing physical uploads from the database on boot
+  restorePhysicalFiles();
+
+  // Custom route to serve uploaded files statically with a perfect database backup fallback
+  app.get('/uploads/:filename', (req, res) => {
+    try {
+      const { filename } = req.params;
+      const filePath = path.join(uploadsDir, filename);
+
+      // 1. If physical file exists, serve it immediately (super fast)
+      if (fs.existsSync(filePath)) {
+        return res.sendFile(filePath);
+      }
+
+      // 2. If missing physically (e.g. after a container refresh), pull from database!
+      const attachment = getAttachment(filename);
+      if (attachment) {
+        const fileBuffer = Buffer.from(attachment.file_data, 'base64');
+        res.setHeader('Content-Type', attachment.mime_type || 'application/octet-stream');
+        
+        // Also self-heal: save it back to disk so future requests are instantaneous
+        fs.writeFileSync(filePath, fileBuffer);
+        return res.send(fileBuffer);
+      }
+
+      res.status(404).send('Berkas tidak ditemukan.');
+    } catch (err: any) {
+      res.status(500).send(err.message);
+    }
+  });
 
   // API Route: File Upload (Base64)
   app.post('/api/upload', (req, res) => {
@@ -60,14 +92,20 @@ async function startServer() {
         return res.status(400).json({ error: 'Format berkas tidak valid.' });
       }
 
-      const fileBuffer = Buffer.from(matches[2], 'base64');
+      const mimeType = matches[1];
+      const rawBase64 = matches[2];
+      const fileBuffer = Buffer.from(rawBase64, 'base64');
       
       // Sanitise and generate unique filename
       const sanitizedName = fileName.replace(/[^a-zA-Z0-9.-]/g, '_');
       const uniqueName = `${Date.now()}-${sanitizedName}`;
       const filePath = path.join(uploadsDir, uniqueName);
 
+      // Save physical file
       fs.writeFileSync(filePath, fileBuffer);
+
+      // Save to database as persistent backup
+      saveAttachment(uniqueName, rawBase64, mimeType);
 
       res.status(200).json({
         message: 'Berkas berhasil diunggah',
@@ -139,7 +177,7 @@ async function startServer() {
         verification_code
       } = req.body;
 
-      if (!accused_name || !category || !incident_date || !location || !chronology || !verification_code) {
+      if (!accused_name || !category || !incident_date || !location || !chronology) {
         return res.status(400).json({ error: 'Field wajib tidak boleh kosong' });
       }
 
@@ -161,7 +199,7 @@ async function startServer() {
         location,
         chronology,
         attachment_name,
-        verification_code
+        verification_code: verification_code || ""
       });
 
       res.status(201).json(newReport);
@@ -170,15 +208,16 @@ async function startServer() {
     }
   });
 
-  // API Route: Check report status using registration number & verification code
+  // API Route: Check report status using registration number
   app.post('/api/reports/check', (req, res) => {
     try {
       const { id, verification_code } = req.body;
-      if (!id || !verification_code) {
-        return res.status(400).json({ error: 'No Registrasi dan Kode Verifikasi wajib diisi' });
+      if (!id) {
+        return res.status(400).json({ error: 'No Registrasi wajib diisi' });
       }
 
-      const report = checkReportStatus(id, verification_code);
+      // Check using provided code, if none then use id itself as code
+      const report = checkReportStatus(id, verification_code || id);
       if (!report) {
         return res.status(401).json({ error: 'No Registrasi atau Kode Verifikasi salah' });
       }
@@ -207,6 +246,19 @@ async function startServer() {
       }
 
       res.json({ message: 'Laporan berhasil diperbarui', id: req.params.id, status, investigator_notes });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // API Route: Delete report (Admin)
+  app.delete('/api/reports/:id', checkAdminAuth, (req, res) => {
+    try {
+      const success = deleteReport(req.params.id);
+      if (!success) {
+        return res.status(404).json({ error: 'Laporan tidak ditemukan' });
+      }
+      res.json({ message: 'Laporan berhasil dihapus', id: req.params.id });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
