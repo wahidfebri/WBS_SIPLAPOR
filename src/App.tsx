@@ -10,6 +10,7 @@ import {
   Clock,
   ChevronDown,
   ChevronUp,
+  ArrowLeft,
   FileText,
   PlusCircle,
   RefreshCw,
@@ -30,14 +31,60 @@ import {
   Sparkles,
   ExternalLink,
   Download,
-  Trash2
+  Trash2,
+  FileSpreadsheet,
+  Activity,
+  UserCheck,
+  History,
+  BarChart3
 } from 'lucide-react';
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip as RechartsTooltip,
+  ResponsiveContainer,
+  Cell,
+  PieChart,
+  Pie,
+  Legend
+} from 'recharts';
 import { Report, ActiveTab, ReportComment } from './types';
 import sipLogo from './assets/images/sip_logo_1783949102828.jpg';
 import sitamaWatermark from './assets/images/sitama_watermark_1783949702804.jpg';
 
+const CustomXAxisTick = (props: any) => {
+  const { x, y, payload } = props;
+  const value = payload.value;
+  
+  let lines: string[] = [];
+  if (value === 'Pelanggaran K3 & Lingkungan') {
+    lines = ['Pelanggaran K3', '& Lingkungan'];
+  } else if (value === 'Konflik Kepentingan') {
+    lines = ['Konflik', 'Kepentingan'];
+  } else {
+    // If it's a single word but has spaces we could split too, but let's stick to the user's requested specific categories
+    lines = [value];
+  }
+
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <text x={0} y={0} dy={12} textAnchor="middle" fill="#64748b" className="font-mono text-[9px] font-bold">
+        {lines.map((line, idx) => (
+          <tspan key={idx} x={0} dy={idx === 0 ? 0 : 11}>
+            {line}
+          </tspan>
+        ))}
+      </text>
+    </g>
+  );
+};
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('public');
+  const [publicSubView, setPublicSubView] = useState<'home' | 'lapor' | 'cek'>('home');
   const [reports, setReports] = useState<Report[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [dbStatus, setDbStatus] = useState<'connected' | 'error'>('connected');
@@ -91,10 +138,19 @@ export default function App() {
 
   // Admin Login State
   const [adminToken, setAdminToken] = useState<string | null>(localStorage.getItem('adminToken'));
+  const [adminUsername, setAdminUsername] = useState<string>(localStorage.getItem('adminUsername') || '');
+  const [adminRole, setAdminRole] = useState<'Editor' | 'Viewer' | ''>((localStorage.getItem('adminRole') as any) || '');
   const [loginUsername, setLoginUsername] = useState<string>('');
   const [loginPassword, setLoginPassword] = useState<string>('');
   const [loginError, setLoginError] = useState<string>('');
   const [loginLoading, setLoginLoading] = useState<boolean>(false);
+
+  // Admin Sub-tab & Activity Log States
+  const [activeAdminSubTab, setActiveAdminSubTab] = useState<'laporan' | 'logs'>('laporan');
+  const [activityLogs, setActivityLogs] = useState<any[]>([]);
+  const [activityLogsLoading, setActivityLogsLoading] = useState<boolean>(false);
+  const [logSearchQuery, setLogSearchQuery] = useState<string>('');
+  const [logFilterRole, setLogFilterRole] = useState<string>('ALL');
 
   // FAQ Expanded State
   const [faqExpanded, setFaqExpanded] = useState<number | null>(null);
@@ -106,13 +162,13 @@ export default function App() {
     try {
       const response = await fetch('/api/reports', {
         headers: {
-          'Authorization': `Bearer ${adminToken}`
+          'Authorization': `Bearer ${adminToken}`,
+          'X-User-Role': adminRole,
+          'X-User-Name': adminUsername
         }
       });
       if (response.status === 401) {
-        setAdminToken(null);
-        localStorage.removeItem('adminToken');
-        setReports([]);
+        handleAdminLogout();
         return;
       }
       if (!response.ok) throw new Error('Gagal mengambil data dari SQL Database');
@@ -127,19 +183,50 @@ export default function App() {
     }
   };
 
+  // Fetch activity logs
+  const fetchActivityLogs = async () => {
+    if (!adminToken) return;
+    setActivityLogsLoading(true);
+    try {
+      const response = await fetch('/api/admin/activity-logs', {
+        headers: {
+          'Authorization': `Bearer ${adminToken}`,
+          'X-User-Role': adminRole,
+          'X-User-Name': adminUsername
+        }
+      });
+      if (!response.ok) throw new Error('Gagal mengambil data log aktivitas');
+      const data = await response.json();
+      setActivityLogs(data);
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setActivityLogsLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (activeTab === 'investigator' && adminToken) {
       fetchReports();
+      if (activeAdminSubTab === 'logs') {
+        fetchActivityLogs();
+      }
     }
-  }, [activeTab, adminToken]);
+  }, [activeTab, adminToken, activeAdminSubTab]);
 
   const handleAdminLogout = () => {
     setAdminToken(null);
+    setAdminUsername('');
+    setAdminRole('');
     localStorage.removeItem('adminToken');
+    localStorage.removeItem('adminUsername');
+    localStorage.removeItem('adminRole');
     setLoginUsername('');
     setLoginPassword('');
     setLoginError('');
     setReports([]);
+    setActivityLogs([]);
+    setActiveAdminSubTab('laporan');
   };
 
   const handleAdminLoginSubmit = async (e: React.FormEvent) => {
@@ -158,7 +245,11 @@ export default function App() {
       }
       const data = await response.json();
       setAdminToken(data.token);
+      setAdminUsername(data.username);
+      setAdminRole(data.role);
       localStorage.setItem('adminToken', data.token);
+      localStorage.setItem('adminUsername', data.username);
+      localStorage.setItem('adminRole', data.role);
     } catch (err: any) {
       setLoginError(err.message);
     } finally {
@@ -167,61 +258,88 @@ export default function App() {
   };
 
   // File upload handler (Base64)
-  const handleFileUpload = async (file: File) => {
-    const MAX_SIZE = 15 * 1024 * 1024; // 15MB limit
-    if (file.size > MAX_SIZE) {
-      setUploadError('Ukuran berkas terlalu besar. Maksimal adalah 15MB.');
-      return;
+  const handleFileUpload = async (filesInput: FileList | File[] | File) => {
+    let filesArray: File[] = [];
+    if (filesInput instanceof File) {
+      filesArray = [filesInput];
+    } else if (filesInput instanceof FileList) {
+      filesArray = Array.from(filesInput);
+    } else if (Array.isArray(filesInput)) {
+      filesArray = filesInput;
+    }
+
+    const MAX_SINGLE_SIZE = 50 * 1024 * 1024; // 50MB limit
+    
+    // Check if any file exceeds 50MB
+    for (const file of filesArray) {
+      if (file.size > MAX_SINGLE_SIZE) {
+        setUploadError(`Ukuran berkas "${file.name}" terlalu besar. Maksimal adalah 50MB.`);
+        return;
+      }
     }
 
     setUploading(true);
     setUploadError('');
 
     try {
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const fileData = reader.result as string;
-        try {
-          const response = await fetch('/api/upload', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-              fileName: file.name,
-              fileData: fileData
-            })
-          });
+      const uploadedNames: string[] = [];
+      
+      for (const file of filesArray) {
+        const fileUploadedName = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = async () => {
+            const fileData = reader.result as string;
+            try {
+              const response = await fetch('/api/upload', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                  fileName: file.name,
+                  fileData: fileData
+                })
+              });
 
-          if (!response.ok) {
-            const errData = await response.json();
-            throw new Error(errData.error || 'Gagal mengunggah berkas.');
-          }
+              if (!response.ok) {
+                const errData = await response.json();
+                reject(new Error(errData.error || `Gagal mengunggah berkas ${file.name}.`));
+                return;
+              }
 
-          const data = await response.json();
-          setAttachmentName(data.fileName);
-        } catch (err: any) {
-          setUploadError(err.message || 'Terjadi kesalahan saat mengunggah berkas.');
-        } finally {
-          setUploading(false);
-        }
-      };
+              const data = await response.json();
+              resolve(data.fileName);
+            } catch (err: any) {
+              reject(err);
+            }
+          };
 
-      reader.onerror = () => {
-        setUploadError('Gagal membaca berkas.');
-        setUploading(false);
-      };
+          reader.onerror = () => {
+            reject(new Error(`Gagal membaca berkas ${file.name}.`));
+          };
 
-      reader.readAsDataURL(file);
+          reader.readAsDataURL(file);
+        });
+        
+        uploadedNames.push(fileUploadedName);
+      }
+
+      // Append new files to the list
+      setAttachmentName((prev) => {
+        const existing = prev ? prev.split(',').map(f => f.trim()).filter(Boolean) : [];
+        const combined = [...existing, ...uploadedNames];
+        return combined.join(',');
+      });
     } catch (err: any) {
-      setUploadError('Tidak dapat memproses berkas ini.');
+      setUploadError(err.message || 'Terjadi kesalahan saat mengunggah berkas.');
+    } finally {
       setUploading(false);
     }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      handleFileUpload(e.target.files[0]);
+      handleFileUpload(e.target.files);
     }
   };
 
@@ -239,7 +357,7 @@ export default function App() {
     e.preventDefault();
     setIsDragOver(false);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      handleFileUpload(e.dataTransfer.files[0]);
+      handleFileUpload(e.dataTransfer.files);
     }
   };
 
@@ -539,6 +657,8 @@ export default function App() {
       const headers: HeadersInit = {};
       if (adminToken) {
         headers['Authorization'] = `Bearer ${adminToken}`;
+        headers['X-User-Role'] = adminRole;
+        headers['X-User-Name'] = adminUsername;
       }
 
       const response = await fetch(url, { headers });
@@ -556,11 +676,17 @@ export default function App() {
   // Add a new comment to report
   const handleAddComment = async (reportId: string, isFromAdmin: boolean, code?: string) => {
     if (!newCommentText.trim()) return;
+    if (isFromAdmin && adminRole === 'Viewer') {
+      alert('Tindakan Ditolak: Peran Anda (Viewer) hanya diizinkan untuk membaca data (Read-Only).');
+      return;
+    }
     try {
       const url = `/api/reports/${reportId}/comments`;
       const headers: HeadersInit = { 'Content-Type': 'application/json' };
       if (adminToken) {
         headers['Authorization'] = `Bearer ${adminToken}`;
+        headers['X-User-Role'] = adminRole;
+        headers['X-User-Name'] = adminUsername;
       }
 
       const response = await fetch(url, {
@@ -587,6 +713,10 @@ export default function App() {
   // Handle Report status updates by admin
   const handleSaveReportUpdates = async () => {
     if (!selectedReport) return;
+    if (adminRole === 'Viewer') {
+      alert('Tindakan Ditolak: Peran Anda (Viewer) hanya diizinkan untuk membaca data (Read-Only) dan tidak dapat mengubah status.');
+      return;
+    }
     setIsAdminActionLoading(true);
 
     try {
@@ -594,7 +724,9 @@ export default function App() {
         method: 'PUT',
         headers: { 
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${adminToken}`
+          'Authorization': `Bearer ${adminToken}`,
+          'X-User-Role': adminRole,
+          'X-User-Name': adminUsername
         },
         body: JSON.stringify({
           status: updateStatus,
@@ -620,18 +752,28 @@ export default function App() {
 
   // Trigger Custom React Delete Confirmation Modal
   const handleDeleteReport = (reportId: string) => {
+    if (adminRole === 'Viewer') {
+      alert('Tindakan Ditolak: Peran Anda (Viewer) hanya diizinkan untuk membaca data (Read-Only) dan tidak dapat menghapus berkas.');
+      return;
+    }
     setDeleteSuccessMessage('');
     setReportToDelete(reportId);
   };
 
   // Execute deletion via API
   const executeDeleteReport = async (reportId: string) => {
+    if (adminRole === 'Viewer') {
+      alert('Tindakan Ditolak: Peran Anda (Viewer) hanya diizinkan untuk membaca data (Read-Only) dan tidak dapat menghapus berkas.');
+      return;
+    }
     setIsAdminActionLoading(true);
     try {
       const response = await fetch(`/api/reports/${reportId}`, {
         method: 'DELETE',
         headers: { 
-          'Authorization': `Bearer ${adminToken}`
+          'Authorization': `Bearer ${adminToken}`,
+          'X-User-Role': adminRole,
+          'X-User-Name': adminUsername
         }
       });
 
@@ -754,6 +896,42 @@ export default function App() {
   const statInvestigasi = reports.filter(r => r.status === 'Investigasi').length;
   const statSelesai = reports.filter(r => r.status === 'Selesai').length;
 
+  // Calculate category statistics for visual statistics chart
+  const categoryCounts = reports.reduce((acc: any, report: any) => {
+    let cat = report.category || 'Lainnya';
+    if (cat === 'Pelanggaran K3') {
+      cat = 'Pelanggaran K3 & Lingkungan';
+    }
+    acc[cat] = (acc[cat] || 0) + 1;
+    return acc;
+  }, {});
+
+  const categoriesList = [
+    'Fraud',
+    'Korupsi',
+    'Pelecehan',
+    'Konflik Kepentingan',
+    'Pelanggaran K3 & Lingkungan',
+    'Lainnya'
+  ];
+
+  const chartData = categoriesList.map(cat => ({
+    name: cat,
+    jumlah: categoryCounts[cat] || 0
+  }));
+
+  // Filter logs
+  const filteredLogs = activityLogs.filter(log => {
+    const matchesSearch = !logSearchQuery || 
+      log.username.toLowerCase().includes(logSearchQuery.toLowerCase()) ||
+      log.action.toLowerCase().includes(logSearchQuery.toLowerCase()) ||
+      (log.details && log.details.toLowerCase().includes(logSearchQuery.toLowerCase())) ||
+      (log.target_id && log.target_id.toLowerCase().includes(logSearchQuery.toLowerCase()));
+    
+    const matchesRole = logFilterRole === 'ALL' || log.role === logFilterRole;
+    return matchesSearch && matchesRole;
+  });
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-600 flex flex-col antialiased selection:bg-blue-500/20 selection:text-blue-900 pb-24 relative">
       {/* Watermark Logo Background */}
@@ -818,33 +996,42 @@ export default function App() {
               transition={{ duration: 0.25 }}
               className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8"
             >
-              {/* Hero Banner Section */}
-              <div className="bg-white border border-blue-100 rounded-2xl relative overflow-hidden p-8 sm:p-12 shadow-sm text-center mb-8">
-                <div className="absolute inset-0 bg-grid-dots opacity-30 pointer-events-none" />
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-100 text-xs text-blue-700 mb-6 uppercase tracking-widest font-display font-semibold">
-                  <Sparkles className="h-3 w-3 text-blue-600 animate-pulse" /> Integrity First
-                </span>
-                <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-slate-900 max-w-3xl mx-auto leading-tight font-display">
-                  Membangun Budaya Integritas Melalui Pelaporan Aman & Terpercaya
-                </h2>
-                <p className="mt-4 text-xs sm:text-sm text-slate-500 max-w-2xl mx-auto leading-relaxed">
-                  Laporkan setiap dugaan pelanggaran hukum, etika bisnis, maupun peraturan di lingkungan PT. Solusi Integrasi Pratama secara rahasia.
-                </p>
-                <div className="mt-8 flex justify-center gap-4 flex-wrap">
-                  <a
-                    href="#form-laporan-section"
-                    className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-display font-bold uppercase tracking-wider px-6 py-3.5 rounded-lg transition-all duration-200 shadow-md hover:shadow-lg hover:-translate-y-0.5"
+              <AnimatePresence mode="wait">
+                {publicSubView === 'home' && (
+                  <motion.div
+                    key="view-home"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    transition={{ duration: 0.2 }}
                   >
-                    Buat Laporan Baru
-                  </a>
-                  <a
-                    href="#cek-laporan-section"
-                    className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-display font-bold uppercase tracking-wider px-6 py-3.5 rounded-lg border border-slate-200 transition-all duration-200 hover:-translate-y-0.5"
-                  >
-                    Pantau Status Laporan
-                  </a>
-                </div>
-              </div>
+                    {/* Hero Banner Section */}
+                    <div className="bg-white border border-blue-100 rounded-2xl relative overflow-hidden p-8 sm:p-12 shadow-sm text-center mb-8">
+                      <div className="absolute inset-0 bg-grid-dots opacity-30 pointer-events-none" />
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-100 text-xs text-blue-700 mb-6 uppercase tracking-widest font-display font-semibold">
+                        <Sparkles className="h-3 w-3 text-blue-600 animate-pulse" /> Integrity First
+                      </span>
+                      <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-slate-900 max-w-3xl mx-auto leading-tight font-display">
+                        Membangun Budaya Integritas Melalui Pelaporan Aman & Terpercaya
+                      </h2>
+                      <p className="mt-4 text-xs sm:text-sm text-slate-500 max-w-2xl mx-auto leading-relaxed">
+                        Laporkan setiap dugaan pelanggaran hukum, etika bisnis, maupun peraturan di lingkungan PT. Solusi Integrasi Pratama secara rahasia.
+                      </p>
+                      <div className="mt-8 flex justify-center gap-4 flex-wrap">
+                        <button
+                          onClick={() => { setPublicSubView('lapor'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                          className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-display font-bold uppercase tracking-wider px-6 py-3.5 rounded-lg transition-all duration-200 shadow-md hover:shadow-lg hover:-translate-y-0.5 cursor-pointer flex items-center gap-2"
+                        >
+                          <PlusCircle className="h-4 w-4" /> Buat Laporan Baru
+                        </button>
+                        <button
+                          onClick={() => { setPublicSubView('cek'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                          className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-display font-bold uppercase tracking-wider px-6 py-3.5 rounded-lg border border-slate-200 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer flex items-center gap-2"
+                        >
+                          <Clock className="h-4 w-4 text-slate-500" /> Cek Status Laporan
+                        </button>
+                      </div>
+                    </div>
 
               {/* Core Values Ribbon */}
               <div className="bg-blue-50 border border-blue-100/60 rounded-xl py-4 px-6 shadow-sm mb-10 text-center relative overflow-hidden">
@@ -930,9 +1117,28 @@ export default function App() {
                   </div>
                 </div>
               </div>
+            </motion.div>
+          )}
 
-              {/* Submission Form Section */}
-              <div id="form-laporan-section" className="bg-white rounded-2xl border border-slate-200 shadow-sm mb-12 overflow-hidden relative">
+            {publicSubView === 'lapor' && (
+              <motion.div
+                key="view-lapor"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.2 }}
+                className="w-full"
+              >
+                {/* Back Button */}
+                <button
+                  onClick={() => { setPublicSubView('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                  className="inline-flex items-center gap-2 mb-6 px-4 py-2.5 text-xs font-mono font-bold uppercase tracking-wider text-slate-600 hover:text-blue-600 bg-slate-100 hover:bg-slate-200/80 rounded-lg border border-slate-200 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
+                >
+                  <ArrowLeft className="h-4 w-4 text-blue-600" /> Kembali ke Beranda
+                </button>
+
+                {/* Submission Form Section */}
+                <div id="form-laporan-section" className="bg-white rounded-2xl border border-slate-200 shadow-sm mb-12 overflow-hidden relative">
                 <div className="absolute inset-0 bg-grid-dots opacity-10 pointer-events-none" />
                 <div className="bg-slate-50 text-slate-800 px-6 py-4 flex items-center justify-between border-b border-slate-200 relative z-10">
                   <div className="flex items-center gap-2">
@@ -1169,14 +1375,13 @@ export default function App() {
                           className={`border-2 border-dashed rounded-xl p-4 text-center transition-all cursor-pointer relative ${
                             isDragOver
                               ? 'border-blue-500 bg-blue-50/50'
-                              : attachmentName
-                              ? 'border-emerald-300 bg-emerald-50/20'
                               : 'border-slate-300 hover:border-blue-400 hover:bg-slate-50/30'
                           }`}
                         >
                           <input
                             type="file"
                             id="file-input"
+                            multiple
                             onChange={handleFileChange}
                             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                           />
@@ -1186,35 +1391,49 @@ export default function App() {
                               <RefreshCw className="h-6 w-6 text-blue-500 animate-spin mb-1.5" />
                               <span className="text-[11px] font-sans font-semibold text-blue-600 uppercase tracking-wider">Mengunggah Dokumen...</span>
                             </div>
-                          ) : attachmentName ? (
-                            <div className="flex flex-col items-center justify-center py-1">
-                              <div className="flex items-center gap-1.5 text-emerald-600 font-bold text-xs mb-1">
-                                <FileText className="h-4 w-4" />
-                                <span className="truncate max-w-[200px]">{attachmentName.split('-').slice(1).join('-') || attachmentName}</span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <span className="text-[9px] font-sans text-emerald-600 uppercase tracking-widest font-bold">Berhasil Diunggah</span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    setAttachmentName('');
-                                  }}
-                                  className="text-[9px] font-sans text-rose-600 hover:text-rose-800 uppercase tracking-widest font-bold border border-rose-200 hover:border-rose-300 px-1.5 py-0.5 rounded bg-white relative z-20 cursor-pointer"
-                                >
-                                  Hapus
-                                </button>
-                              </div>
-                            </div>
                           ) : (
                             <div className="flex flex-col items-center justify-center py-2">
                               <FileUp className="h-6 w-6 text-slate-400 mb-1.5" />
                               <p className="text-[11px] font-sans text-slate-600 font-semibold uppercase tracking-wider">Tarik & Lepas Berkas atau <span className="text-blue-600 underline">Klik untuk Pilih</span></p>
-                              <p className="text-[9px] font-sans text-slate-400 mt-1 uppercase tracking-widest font-medium">PDF, JPG, XLSX, MP3, PNG (Maks 15MB)</p>
+                              <p className="text-[9px] font-sans text-slate-400 mt-1 uppercase tracking-widest font-medium">PDF, JPG, XLSX, MP3, PNG (Maks 50MB per file, bisa multiple)</p>
                             </div>
                           )}
                         </div>
+
+                        {/* List of uploaded files */}
+                        {attachmentName && (
+                          <div className="mt-3 space-y-1.5 max-h-40 overflow-y-auto">
+                            <span className="block text-[9px] font-sans font-bold text-slate-400 uppercase tracking-widest mb-1">Dokumen Terunggah ({attachmentName.split(',').length})</span>
+                            {attachmentName.split(',').map((file, idx) => {
+                              const trimmedFile = file.trim();
+                              if (!trimmedFile) return null;
+                              const isUploaded = trimmedFile.includes('-') && !isNaN(Number(trimmedFile.split('-')[0]));
+                              const displayName = isUploaded ? trimmedFile.split('-').slice(1).join('-') : trimmedFile;
+                              return (
+                                <div key={idx} className="flex items-center justify-between gap-2 bg-emerald-50/40 border border-emerald-100 p-2 rounded-lg text-xs text-slate-700">
+                                  <div className="flex items-center gap-1.5 truncate">
+                                    <FileText className="h-4 w-4 text-emerald-600 shrink-0" />
+                                    <span className="truncate max-w-[180px] font-medium">{displayName}</span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      const updatedList = attachmentName.split(',')
+                                        .map(f => f.trim())
+                                        .filter(f => f !== trimmedFile);
+                                      setAttachmentName(updatedList.join(','));
+                                    }}
+                                    className="text-[9px] font-sans text-rose-600 hover:text-rose-800 uppercase tracking-widest font-bold border border-rose-200 hover:border-rose-300 px-1.5 py-0.5 rounded bg-white cursor-pointer"
+                                  >
+                                    Hapus
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
 
                         {uploadError && (
                           <p className="text-[10px] text-rose-600 mt-1.5 font-sans uppercase tracking-wider font-bold flex items-center gap-1">
@@ -1319,6 +1538,25 @@ export default function App() {
                   </motion.div>
                 )}
               </div>
+            </motion.div>
+          )}
+
+          {publicSubView === 'cek' && (
+            <motion.div
+              key="view-cek"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.2 }}
+              className="w-full"
+            >
+              {/* Back Button */}
+              <button
+                onClick={() => { setPublicSubView('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                className="inline-flex items-center gap-2 mb-6 px-4 py-2.5 text-xs font-mono font-bold uppercase tracking-wider text-slate-600 hover:text-blue-600 bg-slate-100 hover:bg-slate-200/80 rounded-lg border border-slate-200 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
+              >
+                <ArrowLeft className="h-4 w-4 text-blue-600" /> Kembali ke Beranda
+              </button>
 
               {/* Status Checker Section */}
               <div id="cek-laporan-section" className="bg-white rounded-xl border border-slate-200 shadow-sm mb-12 overflow-hidden relative">
@@ -1404,7 +1642,7 @@ export default function App() {
                               </tr>
                               <tr className="border-b border-slate-200 py-2 block flex justify-between">
                                 <td className="font-bold text-slate-500 uppercase tracking-widest text-[10px]">Kategori Kasus:</td>
-                                <td className="text-slate-800">{checkedReport.category}</td>
+                                <td className="text-slate-800">{checkedReport.category === 'Pelanggaran K3' ? 'Pelanggaran K3 & Lingkungan' : checkedReport.category}</td>
                               </tr>
                               <tr className="border-b border-slate-200 py-2 block flex justify-between">
                                 <td className="font-bold text-slate-500 uppercase tracking-widest text-[10px]">Pihak Terlapor:</td>
@@ -1427,39 +1665,41 @@ export default function App() {
                                 </td>
                               </tr>
                               {checkedReport.attachment_name && (
-                                <tr className="border-b border-slate-200 py-2 block flex justify-between items-center">
-                                  <td className="font-bold text-slate-500 uppercase tracking-widest text-[10px]">Dokumen Bukti:</td>
-                                  <td>
-                                    <a
-                                      href={checkedReport.attachment_name.includes('-') && !isNaN(Number(checkedReport.attachment_name.split('-')[0]))
-                                        ? `/uploads/${checkedReport.attachment_name}`
-                                        : `#/demo-download`
-                                      }
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      download={checkedReport.attachment_name}
-                                      onClick={(e) => {
-                                        if (!checkedReport.attachment_name.includes('-') || isNaN(Number(checkedReport.attachment_name.split('-')[0]))) {
-                                          e.preventDefault();
-                                          const demoContent = `Demo Content for: ${checkedReport.attachment_name}\nLaporan ID: ${checkedReport.id}\nTanggal Kejadian: ${checkedReport.incident_date}\nKronologi: ${checkedReport.chronology}`;
-                                          const blob = new Blob([demoContent], { type: 'text/plain' });
-                                          const url = URL.createObjectURL(blob);
-                                          const link = document.createElement('a');
-                                          link.href = url;
-                                          link.download = checkedReport.attachment_name;
-                                          link.click();
-                                          URL.revokeObjectURL(url);
-                                        }
-                                      }}
-                                      className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 font-bold hover:underline"
-                                    >
-                                      <FileText className="h-3 w-3" />
-                                      <span className="truncate max-w-[120px]">
-                                        {checkedReport.attachment_name.includes('-') && !isNaN(Number(checkedReport.attachment_name.split('-')[0]))
-                                          ? checkedReport.attachment_name.split('-').slice(1).join('-')
-                                          : checkedReport.attachment_name}
-                                      </span>
-                                    </a>
+                                <tr className="border-b border-slate-200 py-2 block">
+                                  <td className="font-bold text-slate-500 uppercase tracking-widest text-[10px] mb-1 block">Dokumen Bukti ({checkedReport.attachment_name.split(',').length}):</td>
+                                  <td className="flex flex-col gap-1.5 mt-1">
+                                    {checkedReport.attachment_name.split(',').map((att, idx) => {
+                                      const trimmedAtt = att.trim();
+                                      if (!trimmedAtt) return null;
+                                      const isUploaded = trimmedAtt.includes('-') && !isNaN(Number(trimmedAtt.split('-')[0]));
+                                      const displayName = isUploaded ? trimmedAtt.split('-').slice(1).join('-') : trimmedAtt;
+                                      return (
+                                        <a
+                                          key={idx}
+                                          href={isUploaded ? `/uploads/${trimmedAtt}` : '#/demo-download'}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          download={trimmedAtt}
+                                          onClick={(e) => {
+                                            if (!isUploaded) {
+                                              e.preventDefault();
+                                              const demoContent = `Demo Content for: ${trimmedAtt}\nLaporan ID: ${checkedReport.id}\nTanggal Kejadian: ${checkedReport.incident_date}\nKronologi: ${checkedReport.chronology}`;
+                                              const blob = new Blob([demoContent], { type: 'text/plain' });
+                                              const url = URL.createObjectURL(blob);
+                                              const link = document.createElement('a');
+                                              link.href = url;
+                                              link.download = trimmedAtt;
+                                              link.click();
+                                              URL.revokeObjectURL(url);
+                                            }
+                                          }}
+                                          className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 font-bold hover:underline"
+                                        >
+                                          <FileText className="h-3.5 w-3.5 text-blue-500" />
+                                          <span className="truncate max-w-[180px]">{displayName}</span>
+                                        </a>
+                                      );
+                                    })}
                                   </td>
                                 </tr>
                               )}
@@ -1632,9 +1872,13 @@ export default function App() {
                   )}
                 </div>
               </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-              {/* FAQ Accordion Section */}
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 sm:p-8 relative overflow-hidden">
+        {publicSubView === 'home' && (
+          /* FAQ Accordion Section */
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 sm:p-8 relative overflow-hidden mt-8">
                 <div className="absolute inset-0 bg-grid-dots opacity-10 pointer-events-none" />
                 <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-6 pb-2 border-b border-slate-100 flex items-center gap-2 relative z-10 font-display">
                   <HelpCircle className="h-4 w-4 text-blue-600" /> Frequently Asked Questions (FAQ)
@@ -1683,6 +1927,7 @@ export default function App() {
                   ))}
                 </div>
             </div>
+            )}
             </motion.div>
           ) : !adminToken ? (
             // ADMIN LOGIN PANEL
@@ -1753,6 +1998,35 @@ export default function App() {
                     )}
                   </button>
                 </form>
+
+                <div className="mt-6 pt-5 border-t border-slate-100 text-left">
+                  <span className="block text-[10px] font-sans font-bold text-slate-400 uppercase tracking-widest mb-2 text-center">Akun Investigator (Demo)</span>
+                  <div className="space-y-2 text-[11px] font-sans">
+                    <div className="p-2.5 bg-slate-50 border border-slate-100 rounded-lg hover:bg-slate-100/50 transition-colors cursor-pointer" onClick={() => { setLoginUsername('admin'); setLoginPassword('admin123'); }}>
+                      <div className="flex justify-between items-center mb-0.5">
+                        <strong className="text-slate-700">Senior Penyelidik (admin)</strong>
+                        <span className="px-1.5 py-0.5 bg-blue-50 text-blue-600 text-[9px] font-bold rounded">Editor</span>
+                      </div>
+                      <div className="text-slate-500 font-mono text-[10px]">Pass: admin123 (Klik untuk isi otomatis)</div>
+                    </div>
+                    
+                    <div className="p-2.5 bg-slate-50 border border-slate-100 rounded-lg hover:bg-slate-100/50 transition-colors cursor-pointer" onClick={() => { setLoginUsername('editor'); setLoginPassword('editor123'); }}>
+                      <div className="flex justify-between items-center mb-0.5">
+                        <strong className="text-slate-700">Penyelidik Kasus (editor)</strong>
+                        <span className="px-1.5 py-0.5 bg-blue-50 text-blue-600 text-[9px] font-bold rounded">Editor</span>
+                      </div>
+                      <div className="text-slate-500 font-mono text-[10px]">Pass: editor123 (Klik untuk isi otomatis)</div>
+                    </div>
+
+                    <div className="p-2.5 bg-slate-50 border border-slate-100 rounded-lg hover:bg-slate-100/50 transition-colors cursor-pointer" onClick={() => { setLoginUsername('viewer'); setLoginPassword('viewer123'); }}>
+                      <div className="flex justify-between items-center mb-0.5">
+                        <strong className="text-slate-700">Manajemen / Audit (viewer)</strong>
+                        <span className="px-1.5 py-0.5 bg-amber-50 text-amber-600 text-[9px] font-bold rounded">Viewer</span>
+                      </div>
+                      <div className="text-slate-500 font-mono text-[10px]">Pass: viewer123 (Klik untuk isi otomatis)</div>
+                    </div>
+                  </div>
+                </div>
               </div>
             </motion.div>
           ) : (
@@ -1766,18 +2040,23 @@ export default function App() {
               className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 relative z-10"
             >
               {/* Header Title */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                 <div>
                   <h2 className="text-sm font-bold tracking-widest text-slate-800 font-display uppercase">Panel Manajemen & Penyelidikan Kasus</h2>
-                  <p className="text-xs font-sans text-slate-500 mt-1 uppercase tracking-wider font-semibold">Gunakan panel ini untuk mengelola status penanganan kasus dan koordinasi berkas penyidikan.</p>
+                  <div className="flex flex-wrap items-center gap-2 mt-1">
+                    <span className="text-xs font-sans text-slate-500 uppercase tracking-wider font-semibold">Gunakan panel ini untuk mengelola status penanganan kasus dan koordinasi berkas penyidikan.</span>
+                    <span className="px-2 py-0.5 bg-blue-50 border border-blue-100 text-blue-700 text-[10px] uppercase font-bold rounded-full flex items-center gap-1">
+                      <UserCheck className="h-3 w-3" /> {adminUsername} ({adminRole})
+                    </span>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
-                    onClick={fetchReports}
-                    disabled={isLoading}
+                    onClick={activeAdminSubTab === 'laporan' ? fetchReports : fetchActivityLogs}
+                    disabled={isLoading || activityLogsLoading}
                     className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-display font-bold px-4 py-2.5 rounded-lg text-[10px] uppercase tracking-widest flex items-center gap-2 cursor-pointer transition-colors shadow-sm self-start sm:self-center"
                   >
-                    <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} /> Sinkronkan Database
+                    <RefreshCw className={`h-3.5 w-3.5 ${(isLoading || activityLogsLoading) ? 'animate-spin' : ''}`} /> Sinkronkan Data
                   </button>
                   <button
                     onClick={handleAdminLogout}
@@ -1788,173 +2067,381 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Statistics Panel */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-                <div className="bg-white p-6 rounded border border-slate-200 border-t-2 border-t-slate-500 shadow-sm relative overflow-hidden">
-                  <div className="absolute inset-0 bg-grid-dots opacity-10 pointer-events-none" />
-                  <span className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest relative z-10">Total Kasus</span>
-                  <span className="block text-2xl font-mono font-bold text-slate-800 mt-2 relative z-10">{statTotal}</span>
-                </div>
-                <div className="bg-white p-6 rounded border border-slate-200 border-t-2 border-t-blue-500 shadow-sm relative overflow-hidden">
-                  <div className="absolute inset-0 bg-grid-dots opacity-10 pointer-events-none" />
-                  <span className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest relative z-10">Diterima / Baru</span>
-                  <span className="block text-2xl font-mono font-bold text-blue-600 mt-2 relative z-10">{statDiterima}</span>
-                </div>
-                <div className="bg-white p-6 rounded border border-slate-200 border-t-2 border-t-amber-500 shadow-sm relative overflow-hidden">
-                  <div className="absolute inset-0 bg-grid-dots opacity-10 pointer-events-none" />
-                  <span className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest relative z-10">Investigasi</span>
-                  <span className="block text-2xl font-mono font-bold text-amber-600 mt-2 relative z-10">{statInvestigasi}</span>
-                </div>
-                <div className="bg-white p-6 rounded border border-slate-200 border-t-2 border-t-emerald-500 shadow-sm relative overflow-hidden">
-                  <div className="absolute inset-0 bg-grid-dots opacity-10 pointer-events-none" />
-                  <span className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest relative z-10">Selesai Ditangani</span>
-                  <span className="block text-2xl font-mono font-bold text-emerald-600 mt-2 relative z-10">{statSelesai}</span>
-                </div>
+              {/* Sub Navigation Tabs */}
+              <div className="flex border-b border-slate-200 mb-6 gap-2">
+                <button
+                  onClick={() => setActiveAdminSubTab('laporan')}
+                  className={`px-4 py-2.5 font-display font-bold text-xs uppercase tracking-widest flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
+                    activeAdminSubTab === 'laporan'
+                      ? 'border-blue-600 text-blue-600'
+                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <FileText className="h-4 w-4" /> Daftar Laporan & Statistik
+                </button>
+                <button
+                  onClick={() => setActiveAdminSubTab('logs')}
+                  className={`px-4 py-2.5 font-display font-bold text-xs uppercase tracking-widest flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
+                    activeAdminSubTab === 'logs'
+                      ? 'border-blue-600 text-blue-600'
+                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <History className="h-4 w-4" /> Log Aktivitas Pengguna
+                </button>
               </div>
 
-              {/* Filters Panel Controls */}
-              <div className="bg-white p-5 rounded border border-slate-200 shadow-sm mb-6 flex flex-wrap gap-4 items-end justify-between relative overflow-hidden">
-                <div className="absolute inset-0 bg-grid-dots opacity-10 pointer-events-none" />
-                <div className="flex flex-wrap gap-4 items-center relative z-10">
-                  <div>
-                    <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-1">Filter Status</label>
-                    <select
-                      value={filterStatus}
-                      onChange={(e) => setFilterStatus(e.target.value)}
-                      className="text-xs bg-white border border-slate-300 text-slate-800 font-mono rounded py-2 px-3 focus:outline-none focus:border-blue-500/80 focus:ring-1 focus:ring-blue-500/30"
+              {activeAdminSubTab === 'logs' ? (
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 relative overflow-hidden">
+                  <div className="absolute inset-0 bg-grid-dots opacity-10 pointer-events-none" />
+                  
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 relative z-10">
+                    <div>
+                      <h3 className="font-bold font-display text-sm uppercase tracking-widest text-slate-800 flex items-center gap-2">
+                        <History className="h-4 w-4 text-blue-600" /> Log Aktivitas Penyelidikan & Audit
+                      </h3>
+                      <p className="text-[11px] font-sans text-slate-500 mt-1 uppercase font-semibold">Daftar riwayat aksi pengaksesan berkas dan otorisasi tim investigator</p>
+                    </div>
+                    <button
+                      onClick={fetchActivityLogs}
+                      disabled={activityLogsLoading}
+                      className="bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-display font-bold px-3 py-2 rounded text-[9px] uppercase tracking-widest flex items-center gap-1.5 cursor-pointer transition-colors shadow-sm self-start animate-none"
                     >
-                      <option value="ALL">-- Semua Status --</option>
-                      <option value="Diterima">Diterima</option>
-                      <option value="Investigasi">Investigasi</option>
-                      <option value="Selesai">Selesai</option>
-                    </select>
+                      <RefreshCw className={`h-3 w-3 ${activityLogsLoading ? 'animate-spin' : ''}`} /> Segarkan Log
+                    </button>
                   </div>
 
-                  <div>
-                    <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-1">Filter Kategori</label>
-                    <select
-                      value={filterCategory}
-                      onChange={(e) => setFilterCategory(e.target.value)}
-                      className="text-xs bg-white border border-slate-300 text-slate-800 font-mono rounded py-2 px-3 focus:outline-none focus:border-blue-500/80 focus:ring-1 focus:ring-blue-500/30"
-                    >
-                      <option value="ALL">-- Semua Kategori --</option>
-                      <option value="Fraud">Fraud</option>
-                      <option value="Korupsi">Korupsi</option>
-                      <option value="Pelecehan">Pelecehan</option>
-                      <option value="Konflik Kepentingan">Konflik Kepentingan</option>
-                      <option value="Pelanggaran K3">Pelanggaran K3</option>
-                      <option value="Lainnya">Lainnya</option>
-                    </select>
-                  </div>
+                  {/* Log Filter & Search */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 relative z-10">
+                    <div>
+                      <label className="block text-[9px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-1">Cari Log (Username, Detail)</label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          value={logSearchQuery}
+                          onChange={(e) => setLogSearchQuery(e.target.value)}
+                          placeholder="Masukkan kata kunci..."
+                          className="w-full text-xs bg-white border border-slate-300 text-slate-800 font-mono rounded py-2 pl-8 pr-3 focus:outline-none focus:border-blue-500/80"
+                        />
+                        <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                      </div>
+                    </div>
 
-                  <div className="relative">
-                    <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-1">Cari Registrasi / Terlapor</label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Ketik kata kunci..."
-                        className="text-xs bg-white border border-slate-300 text-slate-800 font-mono rounded py-2 pl-8 pr-3 w-48 sm:w-64 focus:outline-none focus:border-blue-500/80 focus:ring-1 focus:ring-blue-500/30"
-                      />
-                      <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                    <div>
+                      <label className="block text-[9px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-1">Filter Peran (Role)</label>
+                      <select
+                        value={logFilterRole}
+                        onChange={(e) => setLogFilterRole(e.target.value)}
+                        className="w-full text-xs bg-white border border-slate-300 text-slate-800 font-mono rounded py-2 px-3 focus:outline-none focus:border-blue-500/80"
+                      >
+                        <option value="ALL">-- Semua Peran --</option>
+                        <option value="Editor">Editor</option>
+                        <option value="Viewer">Viewer</option>
+                      </select>
                     </div>
                   </div>
-                </div>
 
-                <div className="flex flex-wrap gap-2.5 items-center relative z-10">
-                  <div className="text-[10px] text-slate-500 font-bold font-mono bg-slate-50 py-2 px-3 rounded border border-slate-200 uppercase tracking-widest">
-                    SQLite Data Count: <span className="text-blue-600 font-mono font-bold">{filteredReports.length}</span>
-                  </div>
-                  <button
-                    onClick={handleExportToCSV}
-                    disabled={filteredReports.length === 0}
-                    className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-100 disabled:text-slate-400 border border-emerald-500 disabled:border-slate-200 text-white font-display font-bold px-3 py-2 rounded-lg text-[10px] uppercase tracking-widest flex items-center gap-1.5 cursor-pointer transition-all shadow-sm"
-                    title="Ekspor daftar laporan tersaring saat ini ke format CSV"
-                  >
-                    <Download className="h-3.5 w-3.5" /> Ekspor CSV
-                  </button>
-                </div>
-              </div>
-
-              {/* Data Table */}
-              <div className="bg-white rounded border border-slate-200 shadow-sm overflow-hidden relative">
-                <div className="absolute inset-0 bg-grid-dots opacity-10 pointer-events-none" />
-                <div className="overflow-x-auto relative z-10">
-                  <table className="min-w-full divide-y divide-slate-200">
-                    <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 font-mono text-[10px] uppercase tracking-widest">
-                      <tr>
-                        <th className="px-6 py-4 text-left">No. Registrasi</th>
-                        <th className="px-6 py-4 text-left">Tgl Masuk</th>
-                        <th className="px-6 py-4 text-left">Pelapor</th>
-                        <th className="px-6 py-4 text-left">Terlapor</th>
-                        <th className="px-6 py-4 text-left">Kategori</th>
-                        <th className="px-6 py-4 text-left">Status</th>
-                        <th className="px-6 py-4 text-center">Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 text-xs text-slate-700 font-mono">
-                      {filteredReports.length > 0 ? (
-                        filteredReports.map((report) => (
-                          <tr key={report.id} className="hover:bg-slate-50/50 transition-colors">
-                            <td className="px-6 py-4 font-mono font-bold text-blue-600 select-all">{report.id}</td>
-                            <td className="px-6 py-4 whitespace-nowrap text-slate-400">{report.created_at}</td>
-                            <td className="px-6 py-4 text-slate-700">
-                              {report.reporter_type === 'Anonim' ? (
-                                <span className="text-slate-400 italic">Anonim</span>
-                              ) : (
-                                <span>{report.reporter_name}</span>
-                              )}
-                            </td>
-                            <td className="px-6 py-4">
-                              <div className="font-bold text-slate-800">{report.accused_name}</div>
-                              {report.accused_position && <div className="text-[10px] text-slate-400 uppercase tracking-wider">{report.accused_position}</div>}
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap">
-                              <span className="px-2 py-0.5 bg-slate-100 border border-slate-200 rounded text-[10px] font-bold text-slate-500">
-                                {report.category}
-                              </span>
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap">
-                              <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-widest border ${
-                                report.status === 'Diterima'
-                                  ? 'bg-slate-100 border-slate-300 text-slate-600'
-                                  : report.status === 'Investigasi'
-                                  ? 'bg-amber-100 border-amber-300 text-amber-700'
-                                  : 'bg-blue-100 border-blue-300 text-blue-700'
-                              }`}>
-                                {report.status}
-                              </span>
-                            </td>
-                            <td className="px-6 py-4 text-center whitespace-nowrap">
-                              <button
-                                onClick={() => {
-                                  setSelectedReport(report);
-                                  setUpdateStatus(report.status);
-                                  setUpdateNotes(report.investigator_notes || '');
-                                  fetchComments(report.id);
-                                }}
-                                className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-mono font-bold px-3 py-1.5 rounded cursor-pointer transition-colors text-[10px] uppercase tracking-widest shadow-sm"
-                              >
-                                Kelola
-                              </button>
-                            </td>
+                  {/* Logs Table / List */}
+                  <div className="relative z-10 overflow-x-auto border border-slate-100 rounded-lg">
+                    {activityLogsLoading ? (
+                      <div className="py-12 text-center text-slate-400 text-xs font-mono uppercase">
+                        <RefreshCw className="h-5 w-5 animate-spin mx-auto mb-2 text-blue-500" /> Mengunduh data audit log...
+                      </div>
+                    ) : filteredLogs.length === 0 ? (
+                      <div className="py-12 text-center text-slate-400 text-xs font-mono uppercase">
+                        Tidak ada catatan log aktivitas yang cocok.
+                      </div>
+                    ) : (
+                      <table className="w-full text-left border-collapse font-sans text-xs">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-mono uppercase text-slate-500 tracking-wider">
+                            <th className="py-3 px-4">Waktu</th>
+                            <th className="py-3 px-4">Pengguna (Username)</th>
+                            <th className="py-3 px-4">Peran (Role)</th>
+                            <th className="py-3 px-4">Aksi / Tindakan</th>
+                            <th className="py-3 px-4">Target ID</th>
+                            <th className="py-3 px-4">Keterangan / Detail</th>
                           </tr>
-                        ))
-                      ) : (
-                        <tr>
-                          <td colSpan={7} className="text-center py-10">
-                            <div className="flex flex-col items-center justify-center text-slate-400">
-                              <Inbox className="h-10 w-10 mb-2 stroke-[1.5]" />
-                              <span className="text-xs uppercase tracking-wider font-mono">Tidak ada berkas laporan yang cocok dengan filter Anda.</span>
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 text-slate-700 font-mono text-[11px]">
+                          {filteredLogs.map((log: any) => (
+                            <tr key={log.id} className="hover:bg-slate-50/50 transition-colors">
+                              <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
+                                {new Date(log.created_at).toLocaleString('id-ID', {
+                                  year: 'numeric',
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                  second: '2-digit'
+                                })}
+                              </td>
+                              <td className="py-3 px-4 font-bold text-slate-800">{log.username}</td>
+                              <td className="py-3 px-4 font-sans">
+                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                  log.role === 'Editor'
+                                    ? 'bg-blue-50 text-blue-700 border border-blue-100'
+                                    : 'bg-amber-50 text-amber-700 border border-amber-100'
+                                }`}>
+                                  {log.role}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 font-semibold text-slate-800 font-sans">{log.action}</td>
+                              <td className="py-3 px-4 text-blue-600 font-bold">{log.target_id || '-'}</td>
+                              <td className="py-3 px-4 text-slate-600 max-w-xs truncate font-sans" title={log.details}>{log.details || '-'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <>
+                  {/* Statistics Panel */}
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                    <div className="bg-white p-6 rounded border border-slate-200 border-t-2 border-t-slate-500 shadow-sm relative overflow-hidden">
+                      <div className="absolute inset-0 bg-grid-dots opacity-10 pointer-events-none" />
+                      <span className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest relative z-10">Total Kasus</span>
+                      <span className="block text-2xl font-mono font-bold text-slate-800 mt-2 relative z-10">{statTotal}</span>
+                    </div>
+                    <div className="bg-white p-6 rounded border border-slate-200 border-t-2 border-t-blue-500 shadow-sm relative overflow-hidden">
+                      <div className="absolute inset-0 bg-grid-dots opacity-10 pointer-events-none" />
+                      <span className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest relative z-10">Diterima / Baru</span>
+                      <span className="block text-2xl font-mono font-bold text-blue-600 mt-2 relative z-10">{statDiterima}</span>
+                    </div>
+                    <div className="bg-white p-6 rounded border border-slate-200 border-t-2 border-t-amber-500 shadow-sm relative overflow-hidden">
+                      <div className="absolute inset-0 bg-grid-dots opacity-10 pointer-events-none" />
+                      <span className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest relative z-10">Investigasi</span>
+                      <span className="block text-2xl font-mono font-bold text-amber-600 mt-2 relative z-10">{statInvestigasi}</span>
+                    </div>
+                    <div className="bg-white p-6 rounded border border-slate-200 border-t-2 border-t-emerald-500 shadow-sm relative overflow-hidden">
+                      <div className="absolute inset-0 bg-grid-dots opacity-10 pointer-events-none" />
+                      <span className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest relative z-10">Selesai Ditangani</span>
+                      <span className="block text-2xl font-mono font-bold text-emerald-600 mt-2 relative z-10">{statSelesai}</span>
+                    </div>
+                  </div>
+
+                  {/* Visual Statistics Panel */}
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+                    {/* Bar Chart */}
+                    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm lg:col-span-2">
+                      <div className="flex items-center gap-2 mb-4">
+                        <BarChart3 className="h-4 w-4 text-blue-600" />
+                        <h4 className="text-[11px] font-sans font-bold text-slate-700 uppercase tracking-widest">Peta Kategori Pelanggaran (Frekuensi)</h4>
+                      </div>
+                      <div className="h-[260px] w-full text-[10px] font-mono">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 20 }}>
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                            <XAxis dataKey="name" tick={<CustomXAxisTick />} height={45} axisLine={false} tickLine={false} />
+                            <YAxis allowDecimals={false} tick={{ fill: '#64748b' }} axisLine={false} tickLine={false} />
+                            <RechartsTooltip 
+                              contentStyle={{ background: '#0f172a', border: 'none', borderRadius: '6px', color: '#fff' }}
+                              labelStyle={{ fontWeight: 'bold', fontSize: '11px', color: '#38bdf8' }}
+                            />
+                            <Bar dataKey="jumlah" radius={[4, 4, 0, 0]}>
+                              {chartData.map((entry, index) => {
+                                const colors = ['#3b82f6', '#f59e0b', '#10b981', '#ec4899', '#8b5cf6', '#64748b'];
+                                return <Cell key={`cell-${index}`} fill={colors[index % colors.length]} />;
+                              })}
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+
+                    {/* Pie Chart */}
+                    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                      <div className="flex items-center gap-2 mb-4">
+                        <Activity className="h-4 w-4 text-blue-600" />
+                        <h4 className="text-[11px] font-sans font-bold text-slate-700 uppercase tracking-widest">Proporsi Pelanggaran (%)</h4>
+                      </div>
+                      <div className="h-[260px] w-full text-[10px] font-mono flex flex-col justify-between">
+                        <div className="h-[180px] w-full">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <PieChart>
+                              <Pie
+                                data={chartData.filter(d => d.jumlah > 0)}
+                                cx="50%"
+                                cy="50%"
+                                innerRadius={45}
+                                outerRadius={70}
+                                paddingAngle={3}
+                                dataKey="jumlah"
+                              >
+                                {chartData.filter(d => d.jumlah > 0).map((entry, index) => {
+                                  const colors = ['#3b82f6', '#f59e0b', '#10b981', '#ec4899', '#8b5cf6', '#64748b'];
+                                  return <Cell key={`cell-${index}`} fill={colors[index % colors.length]} />;
+                                })}
+                              </Pie>
+                              <RechartsTooltip 
+                                contentStyle={{ background: '#0f172a', border: 'none', borderRadius: '6px', color: '#fff' }}
+                              />
+                            </PieChart>
+                          </ResponsiveContainer>
+                        </div>
+                        {/* Compact Custom Legend */}
+                        <div className="grid grid-cols-2 gap-1 px-2 text-[9px] font-sans text-slate-600">
+                          {chartData.map((d, i) => {
+                            const colors = ['#3b82f6', '#f59e0b', '#10b981', '#ec4899', '#8b5cf6', '#64748b'];
+                            return (
+                              <div key={i} className="flex items-center gap-1.5 truncate">
+                                <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: colors[i] }} />
+                                <span className="truncate">{d.name} ({d.jumlah})</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Filters Panel Controls */}
+                  <div className="bg-white p-5 rounded border border-slate-200 shadow-sm mb-6 flex flex-wrap gap-4 items-end justify-between relative overflow-hidden">
+                    <div className="absolute inset-0 bg-grid-dots opacity-10 pointer-events-none" />
+                    <div className="flex flex-wrap gap-4 items-center relative z-10">
+                      <div>
+                        <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-1">Filter Status</label>
+                        <select
+                          value={filterStatus}
+                          onChange={(e) => setFilterStatus(e.target.value)}
+                          className="text-xs bg-white border border-slate-300 text-slate-800 font-mono rounded py-2 px-3 focus:outline-none focus:border-blue-500/80 focus:ring-1 focus:ring-blue-500/30"
+                        >
+                          <option value="ALL">-- Semua Status --</option>
+                          <option value="Diterima">Diterima</option>
+                          <option value="Investigasi">Investigasi</option>
+                          <option value="Selesai">Selesai</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-1">Filter Kategori</label>
+                        <select
+                          value={filterCategory}
+                          onChange={(e) => setFilterCategory(e.target.value)}
+                          className="text-xs bg-white border border-slate-300 text-slate-800 font-mono rounded py-2 px-3 focus:outline-none focus:border-blue-500/80 focus:ring-1 focus:ring-blue-500/30"
+                        >
+                          <option value="ALL">-- Semua Kategori --</option>
+                          <option value="Fraud">Fraud</option>
+                          <option value="Korupsi">Korupsi</option>
+                          <option value="Pelecehan">Pelecehan</option>
+                          <option value="Konflik Kepentingan">Konflik Kepentingan</option>
+                          <option value="Pelanggaran K3">Pelanggaran K3 & Lingkungan</option>
+                          <option value="Lainnya">Lainnya</option>
+                        </select>
+                      </div>
+
+                      <div className="relative">
+                        <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-1">Cari Registrasi / Terlapor</label>
+                        <div className="relative">
+                          <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Ketik kata kunci..."
+                            className="text-xs bg-white border border-slate-300 text-slate-800 font-mono rounded py-2 pl-8 pr-3 w-48 sm:w-64 focus:outline-none focus:border-blue-500/80 focus:ring-1 focus:ring-blue-500/30"
+                          />
+                          <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2.5 items-center relative z-10">
+                      <div className="text-[10px] text-slate-500 font-bold font-mono bg-slate-50 py-2 px-3 rounded border border-slate-200 uppercase tracking-widest">
+                        SQLite Data Count: <span className="text-blue-600 font-mono font-bold">{filteredReports.length}</span>
+                      </div>
+                      <button
+                        onClick={handleExportToCSV}
+                        disabled={filteredReports.length === 0}
+                        className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-100 disabled:text-slate-400 border border-emerald-500 disabled:border-slate-200 text-white font-display font-bold px-3 py-2 rounded-lg text-[10px] uppercase tracking-widest flex items-center gap-1.5 cursor-pointer transition-all shadow-sm"
+                        title="Ekspor daftar laporan tersaring saat ini ke format CSV"
+                      >
+                        <Download className="h-3.5 w-3.5" /> Ekspor CSV
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Data Table */}
+                  <div className="bg-white rounded border border-slate-200 shadow-sm overflow-hidden relative">
+                    <div className="absolute inset-0 bg-grid-dots opacity-10 pointer-events-none" />
+                    <div className="overflow-x-auto relative z-10">
+                      <table className="min-w-full divide-y divide-slate-200">
+                        <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 font-mono text-[10px] uppercase tracking-widest">
+                          <tr>
+                            <th className="px-6 py-4 text-left">No. Registrasi</th>
+                            <th className="px-6 py-4 text-left">Tgl Masuk</th>
+                            <th className="px-6 py-4 text-left">Pelapor</th>
+                            <th className="px-6 py-4 text-left">Terlapor</th>
+                            <th className="px-6 py-4 text-left">Kategori</th>
+                            <th className="px-6 py-4 text-left">Status</th>
+                            <th className="px-6 py-4 text-center">Aksi</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 text-xs text-slate-700 font-mono">
+                          {filteredReports.length > 0 ? (
+                            filteredReports.map((report) => (
+                              <tr key={report.id} className="hover:bg-slate-50/50 transition-colors">
+                                <td className="px-6 py-4 font-mono font-bold text-blue-600 select-all">{report.id}</td>
+                                <td className="px-6 py-4 whitespace-nowrap text-slate-400">{report.created_at}</td>
+                                <td className="px-6 py-4 text-slate-700 font-sans">
+                                  {report.reporter_type === 'Anonim' ? (
+                                    <span className="text-slate-400 italic">Anonim</span>
+                                  ) : (
+                                    <span>{report.reporter_name}</span>
+                                  )}
+                                </td>
+                                <td className="px-6 py-4 font-sans">
+                                  <div className="font-bold text-slate-800">{report.accused_name}</div>
+                                  {report.accused_position && <div className="text-[10px] text-slate-400 uppercase tracking-wider">{report.accused_position}</div>}
+                                </td>
+                                <td className="px-6 py-4 whitespace-nowrap">
+                                  <span className="px-2 py-0.5 bg-slate-100 border border-slate-200 rounded text-[10px] font-bold text-slate-500 font-sans">
+                                    {report.category === 'Pelanggaran K3' ? 'Pelanggaran K3 & Lingkungan' : report.category}
+                                  </span>
+                                </td>
+                                <td className="px-6 py-4 whitespace-nowrap font-sans">
+                                  <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-widest border ${
+                                    report.status === 'Diterima'
+                                      ? 'bg-slate-100 border-slate-300 text-slate-600'
+                                      : report.status === 'Investigasi'
+                                      ? 'bg-amber-100 border-amber-300 text-amber-700'
+                                      : 'bg-blue-100 border-blue-300 text-blue-700'
+                                  }`}>
+                                    {report.status}
+                                  </span>
+                                </td>
+                                <td className="px-6 py-4 text-center whitespace-nowrap">
+                                  <button
+                                    onClick={() => {
+                                      setSelectedReport(report);
+                                      setUpdateStatus(report.status);
+                                      setUpdateNotes(report.investigator_notes || '');
+                                      fetchComments(report.id);
+                                    }}
+                                    className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-mono font-bold px-3 py-1.5 rounded cursor-pointer transition-colors text-[10px] uppercase tracking-widest shadow-sm"
+                                  >
+                                    Kelola
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                          ) : (
+                            <tr>
+                              <td colSpan={7} className="text-center py-10">
+                                <div className="flex flex-col items-center justify-center text-slate-400">
+                                  <Inbox className="h-10 w-10 mb-2 stroke-[1.5]" />
+                                  <span className="text-xs uppercase tracking-wider font-mono">Tidak ada berkas laporan yang cocok dengan filter Anda.</span>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
@@ -2054,7 +2541,9 @@ export default function App() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-5 rounded-xl border border-slate-200 shadow-2xs">
                       <div>
                         <span className="block text-slate-500 uppercase tracking-widest text-[11px] font-mono font-bold">Kategori & Tanggal</span>
-                        <span className="block text-slate-800 font-bold mt-1 text-sm">{selectedReport.category}</span>
+                        <span className="block text-slate-800 font-bold mt-1 text-sm">
+                          {selectedReport.category === 'Pelanggaran K3' ? 'Pelanggaran K3 & Lingkungan' : selectedReport.category}
+                        </span>
                         <span className="block text-slate-400 mt-1 font-mono text-xs">{selectedReport.incident_date}</span>
                       </div>
                       <div>
@@ -2077,41 +2566,47 @@ export default function App() {
                     {selectedReport.attachment_name && (
                       <div>
                         <span className="block text-[11px] font-mono font-bold text-slate-500 uppercase tracking-widest mb-2">
-                          Dokumen Lampiran
+                          Dokumen Lampiran ({selectedReport.attachment_name.split(',').length})
                         </span>
-                        <a
-                          href={selectedReport.attachment_name.includes('-') && !isNaN(Number(selectedReport.attachment_name.split('-')[0]))
-                            ? `/uploads/${selectedReport.attachment_name}`
-                            : `#/demo-download`
-                          }
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          download={selectedReport.attachment_name}
-                          onClick={(e) => {
-                            if (!selectedReport.attachment_name.includes('-') || isNaN(Number(selectedReport.attachment_name.split('-')[0]))) {
-                              e.preventDefault();
-                              const demoContent = `Demo Content for: ${selectedReport.attachment_name}\nLaporan ID: ${selectedReport.id}\nTanggal Kejadian: ${selectedReport.incident_date}\nKronologi: ${selectedReport.chronology}`;
-                              const blob = new Blob([demoContent], { type: 'text/plain' });
-                              const url = URL.createObjectURL(blob);
-                              const link = document.createElement('a');
-                              link.href = url;
-                              link.download = selectedReport.attachment_name;
-                              link.click();
-                              URL.revokeObjectURL(url);
-                            }
-                          }}
-                          className="flex items-center justify-between gap-3 text-sm text-blue-600 hover:text-blue-800 bg-blue-50/50 hover:bg-blue-50 p-3.5 rounded-xl border border-blue-200 cursor-pointer transition-all shadow-2xs"
-                        >
-                          <div className="flex items-center gap-2.5 truncate">
-                            <FileText className="h-5 w-5 text-blue-600 shrink-0" />
-                            <span className="truncate max-w-[280px] font-bold">
-                              {selectedReport.attachment_name.includes('-') && !isNaN(Number(selectedReport.attachment_name.split('-')[0]))
-                                ? selectedReport.attachment_name.split('-').slice(1).join('-')
-                                : selectedReport.attachment_name}
-                            </span>
-                          </div>
-                          <span className="text-[10px] font-display font-bold uppercase tracking-widest text-blue-600 border border-blue-300 rounded-lg px-2.5 py-1 bg-white shadow-2xs shrink-0">Unduh</span>
-                        </a>
+                        <div className="grid grid-cols-1 gap-2">
+                          {selectedReport.attachment_name.split(',').map((att, idx) => {
+                            const trimmedAtt = att.trim();
+                            if (!trimmedAtt) return null;
+                            const isUploaded = trimmedAtt.includes('-') && !isNaN(Number(trimmedAtt.split('-')[0]));
+                            const displayName = isUploaded ? trimmedAtt.split('-').slice(1).join('-') : trimmedAtt;
+                            return (
+                              <a
+                                key={idx}
+                                href={isUploaded ? `/uploads/${trimmedAtt}` : '#/demo-download'}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                download={trimmedAtt}
+                                onClick={(e) => {
+                                  if (!isUploaded) {
+                                    e.preventDefault();
+                                    const demoContent = `Demo Content for: ${trimmedAtt}\nLaporan ID: ${selectedReport.id}\nTanggal Kejadian: ${selectedReport.incident_date}\nKronologi: ${selectedReport.chronology}`;
+                                    const blob = new Blob([demoContent], { type: 'text/plain' });
+                                    const url = URL.createObjectURL(blob);
+                                    const link = document.createElement('a');
+                                    link.href = url;
+                                    link.download = trimmedAtt;
+                                    link.click();
+                                    URL.revokeObjectURL(url);
+                                  }
+                                }}
+                                className="flex items-center justify-between gap-3 text-xs text-blue-600 hover:text-blue-800 bg-blue-50/50 hover:bg-blue-50 p-3 rounded-xl border border-blue-200 cursor-pointer transition-all shadow-2xs"
+                              >
+                                <div className="flex items-center gap-2 truncate">
+                                  <FileText className="h-4 w-4 text-blue-600 shrink-0" />
+                                  <span className="truncate max-w-[200px] font-bold">
+                                    {displayName}
+                                  </span>
+                                </div>
+                                <span className="text-[9px] font-display font-bold uppercase tracking-widest text-blue-600 border border-blue-300 rounded-lg px-2 py-0.5 bg-white shadow-2xs shrink-0">Unduh</span>
+                              </a>
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -2419,12 +2914,12 @@ export default function App() {
             <h4 className="font-bold text-xs font-mono text-slate-800 uppercase tracking-widest border-b border-slate-200 pb-2 mb-4">Pintasan Navigasi</h4>
             <ul className="text-xs text-slate-600 space-y-2 font-mono">
               <li>
-                <button onClick={() => { setActiveTab('public'); setTimeout(() => document.getElementById('form-laporan-section')?.scrollIntoView({ behavior: 'smooth' }), 100); }} className="hover:text-blue-600 cursor-pointer text-left uppercase text-[10px] tracking-wider transition-colors">
+                <button onClick={() => { setActiveTab('public'); setPublicSubView('lapor'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="hover:text-blue-600 cursor-pointer text-left uppercase text-[10px] tracking-wider transition-colors">
                   Sampaikan Pengaduan Baru
                 </button>
               </li>
               <li>
-                <button onClick={() => { setActiveTab('public'); setTimeout(() => document.getElementById('cek-laporan-section')?.scrollIntoView({ behavior: 'smooth' }), 100); }} className="hover:text-blue-600 cursor-pointer text-left uppercase text-[10px] tracking-wider transition-colors">
+                <button onClick={() => { setActiveTab('public'); setPublicSubView('cek'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="hover:text-blue-600 cursor-pointer text-left uppercase text-[10px] tracking-wider transition-colors">
                   Cek Status Pengaduan
                 </button>
               </li>

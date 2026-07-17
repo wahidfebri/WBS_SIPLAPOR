@@ -77,6 +77,16 @@ db.exec(`
     file_data TEXT NOT NULL,
     mime_type TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS activity_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL,
+    role TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target_id TEXT,
+    details TEXT,
+    created_at TEXT NOT NULL
+  );
 `);
 
 // Function to generate and save a JSON backup of the entire system
@@ -85,11 +95,13 @@ export function saveBackup(): void {
     const reports = db.prepare('SELECT * FROM reports').all() as Report[];
     const comments = db.prepare('SELECT * FROM report_comments').all() as ReportComment[];
     const attachments = db.prepare('SELECT * FROM attachments').all() as Attachment[];
+    const activityLogs = db.prepare('SELECT * FROM activity_logs').all() as any[];
 
     const backupData = {
       reports,
       comments,
-      attachments
+      attachments,
+      activityLogs
     };
 
     fs.writeFileSync(BACKUP_FILE, JSON.stringify(backupData, null, 2), 'utf-8');
@@ -174,6 +186,25 @@ if (row.count === 0) {
           );
         }
         console.log(`[System DB] Restored ${backupData.attachments.length} attachments.`);
+      }
+
+      if (backupData.activityLogs && Array.isArray(backupData.activityLogs)) {
+        const insertLog = db.prepare(`
+          INSERT INTO activity_logs (id, username, role, action, target_id, details, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `);
+        for (const log of backupData.activityLogs) {
+          insertLog.run(
+            log.id,
+            log.username,
+            log.role,
+            log.action,
+            log.target_id || null,
+            log.details || null,
+            log.created_at
+          );
+        }
+        console.log(`[System DB] Restored ${backupData.activityLogs.length} activity logs.`);
       }
     } catch (err) {
       console.error('[System DB] Failed to restore from backup:', err);
@@ -423,15 +454,20 @@ export function deleteReport(id: string): boolean {
   // Check if report has any attachment to delete
   const report = getReportById(id);
   if (report && report.attachment_name) {
-    const stmtDelAttach = db.prepare('DELETE FROM attachments WHERE filename = ?');
-    stmtDelAttach.run(report.attachment_name);
-    // Delete local physical file if it exists
-    const filePath = path.join(process.cwd(), 'uploads', report.attachment_name);
-    if (fs.existsSync(filePath)) {
-      try {
-        fs.unlinkSync(filePath);
-      } catch (e) {
-        console.error('[System DB] Failed to delete physical attachment file:', e);
+    const files = report.attachment_name.split(',');
+    for (const file of files) {
+      const trimmedFile = file.trim();
+      if (!trimmedFile) continue;
+      const stmtDelAttach = db.prepare('DELETE FROM attachments WHERE filename = ?');
+      stmtDelAttach.run(trimmedFile);
+      // Delete local physical file if it exists
+      const filePath = path.join(process.cwd(), 'uploads', trimmedFile);
+      if (fs.existsSync(filePath)) {
+        try {
+          fs.unlinkSync(filePath);
+        } catch (e) {
+          console.error('[System DB] Failed to delete physical attachment file:', e);
+        }
       }
     }
   }
@@ -476,3 +512,36 @@ export function getAttachment(filename: string): Attachment | undefined {
   const stmt = db.prepare('SELECT * FROM attachments WHERE filename = ?');
   return stmt.get(filename) as Attachment | undefined;
 }
+
+export interface ActivityLog {
+  id?: number;
+  username: string;
+  role: string;
+  action: string;
+  target_id?: string;
+  details?: string;
+  created_at: string;
+}
+
+export function addActivityLog(username: string, role: string, action: string, target_id?: string, details?: string): ActivityLog {
+  const created_at = new Date().toISOString().replace('T', ' ').substring(0, 19);
+  const stmt = db.prepare('INSERT INTO activity_logs (username, role, action, target_id, details, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+  const result = stmt.run(username, role, action, target_id || null, details || null, created_at);
+  const newLog: ActivityLog = {
+    id: result.lastInsertRowid as number,
+    username,
+    role,
+    action,
+    target_id: target_id || undefined,
+    details: details || undefined,
+    created_at
+  };
+  saveBackup();
+  return newLog;
+}
+
+export function getActivityLogs(): ActivityLog[] {
+  const stmt = db.prepare('SELECT * FROM activity_logs ORDER BY created_at DESC');
+  return stmt.all() as ActivityLog[];
+}
+

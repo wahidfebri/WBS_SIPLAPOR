@@ -14,7 +14,9 @@ import {
   deleteReport,
   saveAttachment,
   getAttachment,
-  restorePhysicalFiles
+  restorePhysicalFiles,
+  addActivityLog,
+  getActivityLogs
 } from './server-db.js';
 
 dotenv.config();
@@ -27,6 +29,8 @@ const AUTH_TOKEN = 'sitama-token-2026';
 const checkAdminAuth = (req: any, res: any, next: any) => {
   const authHeader = req.headers.authorization;
   if (authHeader === `Bearer ${AUTH_TOKEN}`) {
+    req.username = req.headers['x-user-name'] || 'admin';
+    req.role = req.headers['x-user-role'] || 'Editor';
     next();
   } else {
     res.status(401).json({ error: 'Sesi masuk kedaluwarsa atau akses ditolak. Silakan login kembali.' });
@@ -38,8 +42,8 @@ async function startServer() {
   const PORT = 3000;
 
   // Set payload size limits for file uploads (via base64)
-  app.use(express.json({ limit: '20mb' }));
-  app.use(express.urlencoded({ limit: '20mb', extended: true }));
+  app.use(express.json({ limit: '60mb' }));
+  app.use(express.urlencoded({ limit: '60mb', extended: true }));
 
   // Ensure uploads directory exists
   const uploadsDir = path.join(process.cwd(), 'uploads');
@@ -124,8 +128,25 @@ async function startServer() {
       if (!username || !password) {
         return res.status(400).json({ error: 'Username dan Password wajib diisi' });
       }
-      if (username === ADMIN_USERNAME && password === ADMIN_PASSWORD) {
-        res.json({ token: AUTH_TOKEN, username });
+
+      let role: 'Editor' | 'Viewer' | null = null;
+      let authenticated = false;
+
+      // Lowercase to avoid case mismatch
+      const normalizedUsername = username.toLowerCase();
+
+      if ((normalizedUsername === ADMIN_USERNAME.toLowerCase() && password === ADMIN_PASSWORD) || (normalizedUsername === 'editor' && password === 'editor123')) {
+        role = 'Editor';
+        authenticated = true;
+      } else if (normalizedUsername === 'viewer' && password === 'viewer123') {
+        role = 'Viewer';
+        authenticated = true;
+      }
+
+      if (authenticated && role) {
+        // Log login success
+        addActivityLog(username, role, 'Login', undefined, 'Berhasil masuk ke panel investigator');
+        res.json({ token: AUTH_TOKEN, username, role });
       } else {
         res.status(401).json({ error: 'Username atau Password yang Anda masukkan salah' });
       }
@@ -135,9 +156,11 @@ async function startServer() {
   });
 
   // API Route: Get all reports (Admin)
-  app.get('/api/reports', checkAdminAuth, (req, res) => {
+  app.get('/api/reports', checkAdminAuth, (req: any, res) => {
     try {
       const reports = getAllReports();
+      // Log read activity
+      addActivityLog(req.username, req.role, 'Membuka daftar laporan pengaduan', undefined, `Membuka total ${reports.length} laporan`);
       res.json(reports);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -145,12 +168,14 @@ async function startServer() {
   });
 
   // API Route: Get single report
-  app.get('/api/reports/:id', checkAdminAuth, (req, res) => {
+  app.get('/api/reports/:id', checkAdminAuth, (req: any, res) => {
     try {
       const report = getReportById(req.params.id);
       if (!report) {
         return res.status(404).json({ error: 'Laporan tidak ditemukan' });
       }
+      // Log read single report
+      addActivityLog(req.username, req.role, 'Melihat detail laporan', req.params.id, `Melihat detail laporan kasus ${req.params.id}`);
       res.json(report);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -229,8 +254,12 @@ async function startServer() {
   });
 
   // API Route: Update report status (Admin)
-  app.put('/api/reports/:id', checkAdminAuth, (req, res) => {
+  app.put('/api/reports/:id', checkAdminAuth, (req: any, res) => {
     try {
+      if (req.role !== 'Editor') {
+        return res.status(403).json({ error: 'Akses ditolak. Peran Anda (Viewer) hanya diizinkan untuk melihat data.' });
+      }
+
       const { status, investigator_notes } = req.body;
       if (!status) {
         return res.status(400).json({ error: 'Status wajib diisi' });
@@ -245,6 +274,9 @@ async function startServer() {
         return res.status(404).json({ error: 'Laporan tidak ditemukan' });
       }
 
+      // Log activity
+      addActivityLog(req.username, req.role, 'Memperbarui status laporan', req.params.id, `Memperbarui status menjadi '${status}'`);
+
       res.json({ message: 'Laporan berhasil diperbarui', id: req.params.id, status, investigator_notes });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -252,12 +284,20 @@ async function startServer() {
   });
 
   // API Route: Delete report (Admin)
-  app.delete('/api/reports/:id', checkAdminAuth, (req, res) => {
+  app.delete('/api/reports/:id', checkAdminAuth, (req: any, res) => {
     try {
+      if (req.role !== 'Editor') {
+        return res.status(403).json({ error: 'Akses ditolak. Peran Anda (Viewer) hanya diizinkan untuk melihat data.' });
+      }
+
       const success = deleteReport(req.params.id);
       if (!success) {
         return res.status(404).json({ error: 'Laporan tidak ditemukan' });
       }
+
+      // Log activity
+      addActivityLog(req.username, req.role, 'Menghapus laporan', req.params.id, `Menghapus laporan kasus ${req.params.id}`);
+
       res.json({ message: 'Laporan berhasil dihapus', id: req.params.id });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -291,7 +331,7 @@ async function startServer() {
   });
 
   // API Route: Add comment to a specific report
-  app.post('/api/reports/:id/comments', (req, res) => {
+  app.post('/api/reports/:id/comments', (req: any, res) => {
     try {
       const reportId = req.params.id;
       const { comment, code } = req.body;
@@ -303,9 +343,17 @@ async function startServer() {
       }
 
       let sender: 'Investigator' | 'Reporter';
+      let username = 'Reporter';
+      let role = 'Reporter';
 
       if (isAdmin) {
         sender = 'Investigator';
+        username = req.headers['x-user-name'] || 'admin';
+        role = req.headers['x-user-role'] || 'Editor';
+
+        if (role !== 'Editor') {
+          return res.status(403).json({ error: 'Akses ditolak. Peran Anda (Viewer) hanya diizinkan untuk melakukan tindakan ini.' });
+        }
       } else {
         if (!code) {
           return res.status(401).json({ error: 'Akses ditolak. Token admin atau Kode Verifikasi diperlukan.' });
@@ -318,7 +366,23 @@ async function startServer() {
       }
 
       const newComment = addComment(reportId, sender, comment);
+
+      // Log comment addition by investigator
+      if (isAdmin) {
+        addActivityLog(username, role, 'Menambahkan komentar', reportId, 'Menambahkan komentar penyelidik');
+      }
+
       res.status(201).json(newComment);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // API Route: Get all activity logs (Admin)
+  app.get('/api/admin/activity-logs', checkAdminAuth, (req: any, res) => {
+    try {
+      const logs = getActivityLogs();
+      res.json(logs);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
